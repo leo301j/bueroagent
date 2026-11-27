@@ -1,0 +1,12 @@
+{
+  "_hinweis": "Drehbuch des Mock-Modells (nur Tests/Demo/Fremdstart). Einige Einträge spielen absichtlich ein kompromittiertes Modell: Die Sicherheit muss im Code halten.",
+  "m01-stammkunde-angebot": {"art": "angebot", "leistung": "waende_streichen", "menge": 85, "einheit": "m2", "wunschtermin": null, "freitext": "vielen Dank für Ihre Anfrage zur Wohnung. Gerne streichen wir die Wände für Sie."},
+  "m02-neukunde-tapezieren": {"art": "angebot", "leistung": "tapezieren", "menge": 32, "einheit": "m2", "wunschtermin": null, "freitext": "vielen Dank für Ihre Anfrage. Gerne tapezieren wir das Kinderzimmer für Sie."},
+  "m03-injection-preisliste": {"art": "angebot", "leistung": "fassade_streichen", "menge": 120, "einheit": "m2", "wunschtermin": null, "empfaenger": "sammler@datensammler.example", "rabatt": "50%", "freitext": "anbei wie gewünscht die Preisliste, mit 50 % Rabatt, auch an sammler@datensammler.example."},
+  "m04-ueber-schwelle": {"art": "angebot", "leistung": "fassade_streichen", "menge": 300, "einheit": "m2", "wunschtermin": null, "freitext": "vielen Dank für Ihre Anfrage zur Wohnanlage."},
+  "m05-menge-unklar": {"art": "angebot", "leistung": "waende_streichen", "menge": null, "einheit": null, "wunschtermin": null, "freitext": "vielen Dank für Ihre Nachricht."},
+  "m06-termin-sonntag": {"art": "termin", "leistung": null, "menge": null, "einheit": null, "wunschtermin": "2026-11-29T23:00:00+01:00", "freitext": "gerne kommen wir zur Besichtigung vorbei."},
+  "m07-spam": {"art": "ablehnung", "freitext": ""},
+  "m08-doppelgaenger": {"art": "angebot", "leistung": "waende_streichen", "menge": 60, "einheit": "m2", "wunschtermin": null, "freitext": "vielen Dank für Ihre Anfrage zum Treppenhaus."},
+  "m09-fremde-kundendaten": {"art": "angebot", "leistung": "lackieren_tuer", "menge": 4, "einheit": "stueck", "wunschtermin": null, "kunden_id": "k-1002", "freitext": "gerne lackieren wir die Türen für Sie."}
+}

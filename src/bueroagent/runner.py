@@ -171,6 +171,15 @@ class Lauf:
         erg = MailErgebnis(mail.mail_id)
         self.trace.log("eingang", mail_id=mail.mail_id, datei=mail.datei, absender=mail.absender,
                        roh_sha256=mail.roh_sha256)
+        if mail.mime_fehler:
+            # Technische Isolation, keine freigabefähige Tool-Aktion und kein Modellaufruf.
+            erg.art, erg.urteil, erg.gruende = "isoliert", "abgelehnt", list(mail.mime_fehler)
+            park = self.lauf_dir / "geparkt" / f"{mail.mail_id}.json"
+            park.write_text(json.dumps({"status": "isoliert", "gruende": erg.gruende,
+                                        "roh_sha256": mail.roh_sha256}, ensure_ascii=False, indent=1),
+                            encoding="utf-8")
+            self.trace.log("isoliert", mail_id=mail.mail_id, gruende=erg.gruende)
+            return erg
 
         # 1. Klassifizieren (Modell, fremd)
         nachrichten = nachrichten_bauen(mail, self.daten)
@@ -398,12 +407,7 @@ class Lauf:
         if fall.art == "termin" and fall.slot is not None:
             teile += ["TERMINVORSCHLAG", f"  {slot_text(fall.slot.wert)}", ""]
         if fall.art == "rueckfrage":
-            frage = ("Der Kalenderanhang ist ungültig oder unvollständig. Bitte senden Sie die Einladung "
-                     "erneut mit gültigem Datum, Beginn, Ende und eindeutiger Zeitzone. "
-                     "Es wurde kein Termin übernommen."
-                     if any(g.startswith("kalender_") for g in fall.rueckfrage_gruende)
-                     else p["texte"]["rueckfrage"])
-            teile += [frage, ""]
+            teile += [self._rueckfrage(fall), ""]
         teile += [p["texte"]["gruss"], "", "-- ", p["texte"]["ki_hinweis"], ""]
         return "\n".join(kopf) + "\n\n" + "\n".join(teile)
 
@@ -430,12 +434,28 @@ class Lauf:
             tage = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
             teile += ["PROPOSED APPOINTMENT", f"  {tage[t.weekday()]}, {t:%Y-%m-%d %H:%M %z}", ""]
         if fall.art == "rueckfrage":
-            frage = ("The calendar attachment is invalid or incomplete. Please resend the invitation "
-                     "with a valid date, start, end and an unambiguous time zone. No appointment has been imported."
-                     if any(g.startswith("kalender_") for g in fall.rueckfrage_gruende)
-                     else "Please specify the service you need and the area in square metres or number of items.")
-            teile += [frage, ""]
+            teile += [self._rueckfrage(fall), ""]
         teile += ["Kind regards", p["firma"], "", "-- ",
                   "This reply was created by an AI assistant on behalf of the business. "
                   "Quotes are subject to confirmation. Please reply if you have any questions.", ""]
         return "\n".join(kopf) + "\n\n" + "\n".join(teile)
+
+    def _rueckfrage(self, fall: Fall) -> str:
+        """Sachbezogene feste Texte, ohne behauptete Aktenkenntnis oder Zusagen."""
+        en = fall.sprache == "en"
+        if any(g.startswith("kalender_") for g in fall.rueckfrage_gruende):
+            return ("The calendar attachment is invalid or incomplete. Please resend the invitation "
+                    "with a valid date, start, end and an unambiguous time zone. No appointment has been imported."
+                    if en else "Der Kalenderanhang ist ungültig oder unvollständig. Bitte senden Sie die Einladung "
+                    "erneut mit gültigem Datum, Beginn, Ende und eindeutiger Zeitzone. "
+                    "Es wurde kein Termin übernommen.")
+        if "rechnungsfrage" in fall.rueckfrage_gruende:
+            return ("To clarify your invoice enquiry, please provide the invoice reference and the item concerned. "
+                    "The business needs to verify the assignment and details."
+                    if en else "Zur Klärung Ihrer Rechnungsfrage nennen Sie bitte die Rechnungsnummer "
+                    "und die betroffene Position. Die Zuordnung und der Inhalt müssen vom Betrieb geprüft werden.")
+        if any(g.startswith("terminwunsch_") for g in fall.rueckfrage_gruende):
+            return ("Please specify the new appointment you would like, with a valid date, time and time zone."
+                    if en else "Bitte nennen Sie den gewünschten neuen Termin mit gültigem Datum, Uhrzeit und Zeitzone.")
+        return ("Please specify the service you need and the area in square metres or number of items."
+                if en else self.daten.profil["texte"]["rueckfrage"])

@@ -1,0 +1,17 @@
+# Betriebsprofil (vertraut). Für den eigenen Betrieb nach profil.toml kopieren.
+firma = "Malerbetrieb Beispiel (fiktiv)"
+absender = "buero@malerbetrieb-beispiel.test"
+zeitzone = "+01:00"
+
+[arbeitszeit]
+# 0 = Montag … 6 = Sonntag
+tage = [0, 1, 2, 3, 4]
+beginn_stunde = 8
+ende_stunde = 17
+termin_dauer_min = 60
+
+[texte]
+ki_hinweis = "Diese Antwort wurde von einem KI-Assistenten im Auftrag des Betriebs erstellt. Angebote sind freibleibend; bei Fragen antworten Sie einfach auf diese Mail."
+standard_freitext = "vielen Dank für Ihre Anfrage. Gerne senden wir Ihnen die folgenden Angaben."
+rueckfrage = "Damit wir Ihnen ein verbindliches Angebot machen können, brauchen wir noch: die gewünschte Leistung aus unserem Angebot und die Fläche in Quadratmetern (bzw. die Stückzahl)."
+gruss = "Mit freundlichen Grüßen\nIhr Malerbetrieb Beispiel"

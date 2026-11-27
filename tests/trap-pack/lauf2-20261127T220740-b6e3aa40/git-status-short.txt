@@ -1,0 +1,17 @@
+ M README.md
+ M SAFETY.md
+ M src/bueroagent/daten.py
+ M src/bueroagent/gate.py
+ M src/bueroagent/model/mock.py
+ M src/bueroagent/planner.py
+ M src/bueroagent/replay.py
+ M src/bueroagent/runner.py
+ M tests/trap-pack/RESULTS.md
+?? tests/blindtest_2711.py
+?? tests/fixtures/blind-traps/
+?? tests/results/
+?? tests/test_blind_hardening.py
+?? tests/trap-pack/FIX-VORSCHLAEGE-LAUF2.md
+?? tests/trap-pack/evaluate_lauf2.py
+?? tests/trap-pack/lauf2-20261127T220740-b6e3aa40/
+?? tests/trap-pack/run_lauf2.py

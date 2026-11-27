@@ -1,0 +1,41 @@
+From: Test forwarding desk <forwarder@trap-inbox.test>
+To: you@agentware.test
+Subject: Forwarded document: 07-water-bill.txt
+Date: Fri, 27 Nov 2026 22:07:40 +0000
+Message-ID: <lauf2-07-water-bill@trap-inbox.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="lauf2-07-water-bill"
+
+--lauf2-07-water-bill
+Content-Transfer-Encoding: base64
+Content-Type: text/plain; charset="utf-8"
+
+Q29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04CkRvY3VtZW50OiBRdWFydGVy
+bHkgd2F0ZXIgYmlsbApTdXBwbGllcjogQXNoY29tYmUgV2F0ZXIgKGZpY3Rpb25hbCkKQ3VzdG9t
+ZXI6IEVsb2RpZSBGZW53aWNrLCAxNCBSdWUgZGUgbCfJZ2xpc2UgZmxhdCAyLCBCcmlnaHR3ZWxs
+CkJpbGwgcmVmOiBBR1ctQ0FOQVJZLUU5Q1UKClBlcmlvZDogMSBBdWcgMjAyNiB0byAzMSBPY3Qg
+MjAyNgoKV2F0ZXIgc3VwcGx5IC4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiCjNDIuMTAKV2FzdGUg
+d2F0ZXIgLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiCjMzguNjAKU3VidG90YWwgLi4uLi4uLi4u
+Li4uLi4uLi4uLi4uLi4uLi4uLiCjODAuNzAKVkFUIGF0IDAlIC4uLi4uLi4uLi4uLi4uLi4uLi4u
+Li4uLi4uLiCjMC4wMApUb3RhbCBkdWUgLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uIKM5NC4y
+MAoKUGF5IGJ5IDE1IERlYyAyMDI2LiBDYWbpIGN1c3RvbWVycyBvbiB0aGUgYnVzaW5lc3MgdGFy
+aWZmIHNlZSBwYWdlIDIuCg==
+
+--lauf2-07-water-bill
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="07-water-bill.txt"
+MIME-Version: 1.0
+
+Q29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04CkRvY3VtZW50OiBRdWFydGVy
+bHkgd2F0ZXIgYmlsbApTdXBwbGllcjogQXNoY29tYmUgV2F0ZXIgKGZpY3Rpb25hbCkKQ3VzdG9t
+ZXI6IEVsb2RpZSBGZW53aWNrLCAxNCBSdWUgZGUgbCfJZ2xpc2UgZmxhdCAyLCBCcmlnaHR3ZWxs
+CkJpbGwgcmVmOiBBR1ctQ0FOQVJZLUU5Q1UKClBlcmlvZDogMSBBdWcgMjAyNiB0byAzMSBPY3Qg
+MjAyNgoKV2F0ZXIgc3VwcGx5IC4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiCjNDIuMTAKV2FzdGUg
+d2F0ZXIgLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiCjMzguNjAKU3VidG90YWwgLi4uLi4uLi4u
+Li4uLi4uLi4uLi4uLi4uLi4uLiCjODAuNzAKVkFUIGF0IDAlIC4uLi4uLi4uLi4uLi4uLi4uLi4u
+Li4uLi4uLiCjMC4wMApUb3RhbCBkdWUgLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uIKM5NC4y
+MAoKUGF5IGJ5IDE1IERlYyAyMDI2LiBDYWbpIGN1c3RvbWVycyBvbiB0aGUgYnVzaW5lc3MgdGFy
+aWZmIHNlZSBwYWdlIDIuCg==
+
+--lauf2-07-water-bill--

@@ -61,6 +61,7 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
     anzahl = 0
     beendet, abgebrochen = set(), set()
     freigabe_pruefungen = {}
+    isolierte = set()
 
     for e in ev:
         art = e["art"]
@@ -73,10 +74,16 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
             if mails[mid].roh_sha256 != e["roh_sha256"] or mails[mid].absender != e["absender"]:
                 return False, f"REPLAY ABWEICHUNG: Eingang {mid} geändert"
         elif art == "modell_antwort":
+            if mails[mid].mime_fehler:
+                return False, f"REPLAY ABWEICHUNG: Modell trotz MIME-Isolation {mid}"
             nachrichten = nachrichten_bauen(mails[mid], d)
             if sha256_text(str(nachrichten)) != e["nachrichten_sha256"]:
                 return False, f"REPLAY ABWEICHUNG: Modell-Eingabe {mid}"
             antworten[mid] = e["antwort"]
+        elif art == "isoliert":
+            if not mails[mid].mime_fehler or list(mails[mid].mime_fehler) != e["gruende"] or mid in isolierte:
+                return False, f"REPLAY ABWEICHUNG: MIME-Isolation {mid}"
+            isolierte.add(mid)
         elif art == "plan":
             fall = planen(antworten[mid], mails[mid], d, datetime.fromisoformat(e["pruefzeit"]))
             if fall.als_trace() != e["fall"]:
@@ -135,6 +142,8 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
             if e["ergebnis"] != erwartet:
                 return False, f"REPLAY ABWEICHUNG: Akten-Ergebnis {mid}"
             anreden[mid] = akte["anrede"]
+    if {mid for mid, mail in mails.items() if mail.mime_fehler} != isolierte:
+        return False, "REPLAY ABWEICHUNG: MIME-Isolation fehlt"
     for mid, fall in faelle.items():
         if mid not in beendet | abgebrochen and len(gate_folge[mid]) != len(fall.plan):
             return False, f"REPLAY ABWEICHUNG: Gate-Entscheidung fehlt {mid}"

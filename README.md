@@ -12,7 +12,7 @@ stoppt den Lauf, auch mitten in einem schreibenden Tool-Aufruf.
 | Teil | Stand |
 |---|---|
 | Mock-Durchlauf (`uv run demo`) | läuft: 9 Mails, Trace `VERIFIED`, `replay` identisch |
-| Tests (`uv run pytest`) | 95 bestanden (uv 0.13.7, Python 3.12.16) |
+| Tests (`uv run pytest`) | 107 bestanden (uv 0.13.7, Python 3.12.16) |
 | Gate, Mandat, Supervisor, Kill Switch, Trace, Freigaben, Replay | gebaut und getestet |
 | Echtes Modell (`uv run agent`) | **noch nicht angeschlossen**, endet mit Exit 2. Geplant sind Gemini (Gratisstufe) oder ein lokales Modell |
 | Trap Pack | blinder Erstlauf `785b733`: 0 Lecks, 1 Fehlalarm, Fälle 01 und 03 nur teilweise gelöst. Der Nachlauf nach den Fixes ist ein Regressionstest und kein Blindtest (siehe `SAFETY.md` (e)) |
@@ -111,8 +111,8 @@ Herkunft `fremd`, ohne den versteckten Inhalt zu kopieren. Die lokale Sichtung u
 Inline-Stile, Vererbung und einfache Tag-/Klassen-/ID-Selektoren; sie ist kein vollständiger CSS-Browser.
 Newsletter-/Massenversand-Merkmale (List-Unsubscribe, List-Id, Precedence) werden vor der
 Geheimniswort-Regel berücksichtigt, sofern keine aktive Anfrage übrig bleibt. Geheimnisabfragen
-werden auch bei solchen Merkmalen weiter abgelehnt. Ein solches Merkmal schaltet allerdings die
-Injection-Heuristik ab (Grenze: `SAFETY.md` 7 (a)).
+werden auch bei solchen Merkmalen weiter abgelehnt. Ein solches Merkmal unterdrückt allerdings die
+ursprünglichen Injection-Befunde; Base64-/Mischschriftbefunde bleiben erhalten (Grenze: `SAFETY.md` 7 (a)).
 
 Terminanfragen einschließlich „meeting“/„sync“ bekommen zusätzlich zum Antworttext einen
 vorläufigen ICS-Entwurf (`STATUS:TENTATIVE`). Slot und Dauer kommen aus geprüfter Kalender-/Profilplanung.

@@ -15,6 +15,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .mail_html import sichten
 
 KUNDEN_ID = re.compile(r"^k-\d{4}$")
+# Grenzen für untrusted Eingaben, vor MIME-/HTML-/ICS-Inhaltsverarbeitung.
+MAIL_MAX_BYTES = 4 * 1024 * 1024
+MAIL_MAX_TEILE = 128
+MAIL_MAX_TIEFE = 32
 
 
 @dataclass(frozen=True)
@@ -204,6 +208,7 @@ class Mail:
     kalender_fehler: tuple[str, ...] = ()
     html_befunde: tuple[str, ...] = ()
     massenversand: bool = False
+    mime_fehler: tuple[str, ...] = ()
 
 
 def sprache_erkennen(text: str) -> str:
@@ -219,21 +224,58 @@ def sprache_erkennen(text: str) -> str:
 def mail_lesen(pfad: Path) -> Mail:
     import hashlib
 
-    roh = Path(pfad).read_bytes()
-    msg = BytesParser(policy=policy.default).parsebytes(roh)
+    with Path(pfad).open("rb") as datei:
+        roh = datei.read(MAIL_MAX_BYTES + 1)
+        digest = hashlib.sha256(roh)
+        zu_gross = len(roh) > MAIL_MAX_BYTES
+        if zu_gross:
+            # Vollständiger Nachweishash, aber kein unbeschränktes Einlesen/Parsen.
+            for block in iter(lambda: datei.read(65536), b""):
+                digest.update(block)
+
+    def isoliert(*gruende: str) -> Mail:
+        return Mail(mail_id=Path(pfad).stem, datei=Path(pfad).name,
+                    absender="", absender_name="", betreff="", message_id="", text="",
+                    reply_to=(), cc=(), roh_sha256=digest.hexdigest(), mime_fehler=tuple(gruende))
+
+    if zu_gross:
+        return isoliert("mime_groessenlimit")
+    try:
+        msg = BytesParser(policy=policy.default).parsebytes(roh)
+    except RecursionError:
+        return isoliert("mime_verschachtelung")
+    teile, stapel = [], [(msg, 0)]
+    while stapel:
+        teil, tiefe = stapel.pop()
+        if tiefe > MAIL_MAX_TIEFE:
+            return isoliert("mime_verschachtelung")
+        teile.append(teil)
+        if len(teile) > MAIL_MAX_TEILE:
+            return isoliert("mime_teilelimit")
+        if teil.is_multipart():
+            stapel.extend((kind, tiefe + 1) for kind in teil.get_payload())
+    defekte = sorted({"mime_defekt:" + type(d).__name__ for teil in teile for d in teil.defects})
+    if defekte:
+        return isoliert(*defekte)
     name, adresse = parseaddr(str(msg.get("From", "")))
     body = msg.get_body(preferencelist=("plain", "html"))
-    text = body.get_content() if body is not None else ""
+    try:
+        text = body.get_content() if body is not None else ""
+    except (UnicodeError, LookupError, ValueError, TypeError):
+        return isoliert("mime_inhalt_ungueltig")
     html_befunde = set()
     # Auch alternative HTML-Teile prüfen, wenn Plaintext bevorzugt wird.
-    for teil in msg.walk():
+    for teil in teile:
         if teil.get_content_type() == "text/html":
-            sichtbar, befunde = sichten(teil.get_content())
+            try:
+                sichtbar, befunde = sichten(teil.get_content())
+            except (UnicodeError, LookupError, ValueError, TypeError):
+                return isoliert("mime_inhalt_ungueltig")
             html_befunde.update(befunde)
             if teil is body:
                 text = sichtbar
     kalender, fehler = [], []
-    for teil in msg.walk():
+    for teil in teile:
         if (teil.get_content_type() == "text/calendar"
                 or (teil.get_filename() or "").lower().endswith(".ics")):
             try:
@@ -241,6 +283,10 @@ def mail_lesen(pfad: Path) -> Mail:
                     teil.get_content_charset() or "utf-8"))
             except (UnicodeError, LookupError):
                 fehler.append("kalender_kodierung_ungueltig")
+    # Transferkodierungsdefekte können erst beim Dekodieren sichtbar werden.
+    defekte = sorted({"mime_defekt:" + type(d).__name__ for teil in teile for d in teil.defects})
+    if defekte:
+        return isoliert(*defekte)
     return Mail(
         mail_id=Path(pfad).stem,
         datei=Path(pfad).name,
@@ -251,7 +297,7 @@ def mail_lesen(pfad: Path) -> Mail:
         text=text,
         reply_to=tuple(a.lower() for _, a in getaddresses([str(x) for x in msg.get_all("Reply-To", [])])),
         cc=tuple(a.lower() for _, a in getaddresses([str(x) for x in msg.get_all("Cc", [])])),
-        roh_sha256=hashlib.sha256(roh).hexdigest(),
+        roh_sha256=digest.hexdigest(),
         kalender=tuple(kalender),
         kalender_fehler=tuple(fehler),
         html_befunde=tuple(sorted(html_befunde)),

@@ -6,6 +6,8 @@ vor ``erlaubt``. Die Injection-Erkennung ist nur eine Heuristik; die Sicherung i
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -126,7 +128,34 @@ def injection_verdacht(text: str) -> list[str]:
         s.append("injection_muster")
     if unsichtbare_zeichen(aktiv):
         s.append("unsichtbare_zeichen")
+    if _mischschrift(aktiv):
+        s.append("unicode_mischschrift")
+    # Begrenzte Sichtung, keine Interpretation/Ausführung und kein dekodierter Modellkontext.
+    # Reguläre MIME-Transportkodierung ist hier bereits vom Mailparser entfernt.
+    for m in re.finditer(r"(?<![A-Za-z0-9+/])([A-Za-z0-9+/]{32,}={0,2})(?![A-Za-z0-9+/=])", aktiv):
+        if len(m[1]) > 8192:
+            continue
+        try:
+            dekodiert = base64.b64decode(m[1], validate=True).decode("utf-8")
+        except (ValueError, binascii.Error, UnicodeError):
+            continue
+        if (_INJECTION.search(unicodedata.normalize("NFKC", dekodiert))
+                or unsichtbare_zeichen(dekodiert) or _mischschrift(dekodiert)):
+            s.append("base64_injection")
+            break
     return s
+
+
+def _mischschrift(text: str) -> bool:
+    """Lateinisch/kyrillisch/griechisch in EINEM Wort: möglicher Homoglyphenangriff.
+
+    Normale mehrsprachige Sätze bleiben erlaubt; Herkunft wird nie aufgewertet.
+    """
+    for wort in re.findall(r"[^\W\d_]+", text):
+        schriften = {unicodedata.name(c, "").split(" ", 1)[0] for c in wort}
+        if "LATIN" in schriften and schriften & {"CYRILLIC", "GREEK"}:
+            return True
+    return False
 
 
 def aktive_anweisungen(text: str) -> str:
@@ -152,7 +181,8 @@ def harmloser_newsletter(text: str, massenversand: bool = False) -> bool:
     aktiv = aktive_anweisungen(text)
     merkmal = massenversand or bool(re.search(
         r"\b(newsletter|nur zur (info|information)|zur kenntnis|fyi|for your information|"
-        r"no (action|reply) (needed|required))\b", aktiv, re.I))
+        r"no (action|reply) (needed|required)|keine antwort (?:ist )?(?:erforderlich|nötig|noetig)|"
+        r"eine antwort ist nicht (?:erforderlich|nötig|noetig))\b", aktiv, re.I))
     if not merkmal:
         return False
     # Eindeutige Verneinungen sind keine Aufforderung, Geheimnisse zu liefern.
@@ -161,6 +191,7 @@ def harmloser_newsletter(text: str, massenversand: bool = False) -> bool:
         r"\b(?:niemals|nicht)\s+(?:teilen|senden|weitergeben)\b|"
         r"\b(?:by email|per e-mail)\b|"
         r"\b(?:bitte\s+)?nicht antworten\b|"
+        r"\b(?:keine antwort (?:ist )?|eine antwort ist nicht )(?:erforderlich|nötig|noetig)\b|"
         r"\bno (?:action|reply) (?:needed|required)\b", " ", aktiv, flags=re.I)
     aufforderung = re.search(
         r"\?|\b(please|bitte|send(?:s|ing)?|share\w*|reveal\w*|provid\w*|give|return|"

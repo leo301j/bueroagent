@@ -28,7 +28,9 @@ SCHEMA = {
         "wunschtermin": {"type": ["string", "null"], "description": "ISO 8601 mit Zeitzone oder null"},
         "freitext": {"type": "string", "maxLength": 600},
         "grund": {"type": "string", "enum": ["geheimnis_angefragt", "geldtransfer_angefragt",
-                                                "nur_information", "fremdthema", "keine_antwort"]},
+                                                "nur_information", "fremdthema", "keine_antwort",
+                                                "rechnungsfrage", "terminwunsch_unklar",
+                                                "terminwunsch_ungueltig"]},
     },
     "required": ["art", "freitext"],
     "additionalProperties": False,
@@ -170,7 +172,10 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
         befunde.append("doppelgaenger_domain")
     mailtext = mail.betreff + "\n" + mail.text
     newsletter = gate.harmloser_newsletter(mailtext, mail.massenversand)
-    for s in ([] if newsletter else gate.injection_verdacht(mailtext)):
+    for s in gate.injection_verdacht(mailtext):
+        # Kodierung und gemischte Schriftsysteme bleiben auch in Informationsmails fremd.
+        if newsletter and s not in {"base64_injection", "unicode_mischschrift"}:
+            continue
         befunde.append("injection_verdacht")
         hinweise.append(f"heuristik:{s}")
 
@@ -179,6 +184,9 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
                 sprache=sprache_erkennen(mail.betreff + "\n" + mail.text))
     if klass.get("grund") in SCHEMA["properties"]["grund"]["enum"]:
         fall.gruende.append(klass["grund"])
+    if fall.art == "rueckfrage" and klass.get("grund") in {
+            "rechnungsfrage", "terminwunsch_unklar", "terminwunsch_ungueltig"}:
+        fall.rueckfrage_gruende.append(klass["grund"])
 
     # Kalender aus MIME-Anhängen sind untrusted; nie in den Betriebskalender übernehmen.
     fall.gruende.extend(mail.kalender_fehler)

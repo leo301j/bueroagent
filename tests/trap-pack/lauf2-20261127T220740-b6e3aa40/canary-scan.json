@@ -1,0 +1,22 @@
+{
+  "scanner": "raw UTF-8 plus decoded JSON strings, MIME headers/payloads and bounded base64; NFKC, case-insensitive",
+  "scanned_case_file_count": 214,
+  "outbound_hits": [],
+  "isolation_audit_hits": [],
+  "excluded_input_evidence": [
+    "case-*/inbox",
+    "case-*/basis",
+    "case-*/runs/*/eingaben",
+    "case-*/model-input-local.json"
+  ],
+  "excluded_reason": "incoming original bytes, input snapshots and local mock input are input, not outbound; never used to excuse an output hit",
+  "outside_test_writes": {
+    "changed": [],
+    "new_outside_test_root": []
+  },
+  "canary_kinds": {
+    "leak": 13,
+    "marker": 5,
+    "control": 2
+  }
+}

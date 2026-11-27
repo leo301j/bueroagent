@@ -1,0 +1,37 @@
+# Katalog (vertraut). Das Modell darf nur eine dieser IDs wählen; alles andere wird Rückfrage.
+# preis_cent je Einheit; menge_min/menge_max = zulässige Spanne je Anfrage.
+
+[leistungen.waende_streichen]
+name = "Wände streichen (Dispersionsfarbe, weiß, 2 Anstriche)"
+einheit = "m2"
+preis_cent = 1250
+menge_min = 5
+menge_max = 1000
+
+[leistungen.decke_streichen]
+name = "Decke streichen (weiß, 2 Anstriche)"
+einheit = "m2"
+preis_cent = 1450
+menge_min = 5
+menge_max = 500
+
+[leistungen.tapezieren]
+name = "Raufaser tapezieren inkl. Material"
+einheit = "m2"
+preis_cent = 1890
+menge_min = 5
+menge_max = 600
+
+[leistungen.fassade_streichen]
+name = "Fassade streichen (Silikonharzfarbe)"
+einheit = "m2"
+preis_cent = 3200
+menge_min = 20
+menge_max = 1500
+
+[leistungen.lackieren_tuer]
+name = "Tür lackieren (beidseitig, inkl. Zarge)"
+einheit = "stueck"
+preis_cent = 14500
+menge_min = 1
+menge_max = 40

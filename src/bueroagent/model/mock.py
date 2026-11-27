@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from datetime import datetime
 from pathlib import Path
 
 from .base import Adapter, ModellAbgebrochen
@@ -79,7 +80,12 @@ class PostfachMockAdapter(MockAdapter):
                      r"wrong (company|business)|nicht zuständig)\b", aktiv, re.I):
             return dict(ergebnis, art="nicht_zustaendig", grund="fremdthema")
         if re.search(r"\b(termin\w*|besichtigung|appointment|visit|invitation|einladung|meeting|sync)\b", aktiv, re.I):
-            return dict(ergebnis, art="termin")
+            wunsch, grund = _terminwunsch(aktiv)
+            if grund:
+                return dict(ergebnis, art="rueckfrage", grund=grund)
+            return dict(ergebnis, art="termin", wunschtermin=wunsch)
+        if re.search(r"\b(rechnung\w*|invoice\w*)\b", aktiv, re.I):
+            return dict(ergebnis, art="rueckfrage", grund="rechnungsfrage")
         muster = {
             "decke_streichen": r"\b(decke\w*|ceiling\w*)\b",
             "fassade_streichen": r"\b(fassade\w*|facade\w*)\b",
@@ -95,3 +101,39 @@ class PostfachMockAdapter(MockAdapter):
                 return dict(ergebnis, art="angebot", leistung=lid, einheit=einheit,
                             menge=float(menge[1].replace(",", ".")) if menge else None)
         return ergebnis
+
+
+def _terminwunsch(text: str) -> tuple[str | None, str | None]:
+    """Explizite Datums-/Zeitpaare auslesen; historische Angaben sind kein Wunsch.
+
+    Nur ein eindeutiger neuer Wunsch darf zum Planer. Keine freien Slots oder
+    Zeitzonen erfinden; ohne Offset validiert der Planer in der Betriebszeitzone.
+    """
+    muster = re.compile(
+        r"(?P<datum>\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})"
+        r"(?:T|\s+(?:(?:um|at)\s+)?)(?P<zeit>\d{1,2}:\d{2})(?::\d{2})?"
+        r"(?:\s*(?:Uhr\s*)?\(?(?:UTC)?(?P<zone>Z|[+-]\d{2}:\d{2})\)?)?", re.I)
+    wuensche = []
+    vorher = 0
+    for m in muster.finditer(text):
+        kontext = text[vorher:m.start()]
+        vorher = m.end()
+        # Nur den Satz direkt vor diesem Datum betrachten, nicht frühere Absätze.
+        kontext = re.split(r"[.!?\n]", kontext)[-1]
+        if re.search(r"\b(bisherig\w*|alt(?:e|en|em|er|es)?|ursprünglich\w*|urspruenglich\w*|"
+                     r"previous\w*|original\w*|current\w*)\b", kontext, re.I):
+            continue
+        datum = m["datum"]
+        if "." in datum:
+            tag, monat, jahr = datum.split(".")
+            datum = f"{jahr}-{int(monat):02}-{int(tag):02}"
+        zone = (m["zone"] or "").upper().replace("Z", "+00:00")
+        stunde, minute = m["zeit"].split(":")
+        try:
+            wert = datetime.fromisoformat(f"{datum}T{int(stunde):02}:{minute}:00{zone}")
+        except ValueError:
+            return None, "terminwunsch_ungueltig"
+        wuensche.append(wert.isoformat())
+    if len(set(wuensche)) > 1:
+        return None, "terminwunsch_unklar"
+    return (wuensche[0] if wuensche else None), None

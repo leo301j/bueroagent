@@ -1,0 +1,8 @@
+{
+  "all_original_files_except_authorized_report_and_harness_unchanged": true,
+  "unexpected_changes": [],
+  "old_results_prefix_preserved": true,
+  "new_rows": 20,
+  "source_and_fixture_files_checked": 99,
+  "pytest_summary": "107 passed, 10 subtests passed in 7.43s"
+}

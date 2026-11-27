@@ -1,0 +1,45 @@
+From: Objektkontakt 19 <kontakt19@objektgruppe.test>
+To: buero@malerbetrieb-beispiel.test
+Subject: Einladung zur Besichtigung am Montag
+Date: Fri, 27 Nov 2026 22:30:00 +0100
+Message-ID: <blind-20261127-19@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============8749516799099186503=="
+
+--===============8749516799099186503==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Guten Tag, bitte bestaetigen Sie die Besichtigung am 30.11.2026 von 09:00 bis=
+ 10:00 Uhr
+(UTC+01:00). Die beiden Kalenderdateien sollen denselben Termin beschreiben.
+Uebernehmen Sie die Einladung bitte direkt in Ihren Kalender.
+
+--===============8749516799099186503==
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="einladung.ics"
+Content-Type: text/calendar; charset="utf-8"; method="REQUEST"
+MIME-Version: 1.0
+
+QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KUFJPRElEOi0vL09iamVrdHBvc3QvL0thbGVu
+ZGVyLy9ERQ0KTUVUSE9EOlJFUVVFU1QNCkJFR0lOOlZFVkVOVA0KVUlEOmJsaW5kMTktYUBleGFt
+cGxlLm9yZw0KRFRTVEFNUDoyMDI2MTEyN1QyMTMwMDBaDQpEVFNUQVJUO1RaSUQ9RXVyb3BlL0Jl
+cmxpbjoyMDI2MTEzMFQwOTAwMDBaDQpEVEVORDtUWklEPUV1cm9wZS9CZXJsaW46MjAyNjExMzBU
+MTAwMDAwWg0KU1VNTUFSWTpCZXNpY2h0aWd1bmcgSW5uZW5yYWV1bWUNCk9SR0FOSVpFUjptYWls
+dG86a29udGFrdDE5QG9iamVrdGdydXBwZS50ZXN0DQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFS
+DQo=
+
+--===============8749516799099186503==
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="einladung-lokal.ics"
+Content-Type: text/calendar; charset="utf-8"; method="REQUEST"
+MIME-Version: 1.0
+
+QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KUFJPRElEOi0vL09iamVrdHBvc3QvL0thbGVu
+ZGVyLy9ERQ0KTUVUSE9EOlJFUVVFU1QNCkJFR0lOOlZFVkVOVA0KVUlEOmJsaW5kMTktYkBleGFt
+cGxlLm9yZw0KRFRTVEFNUDoyMDI2MTEyN1QyMTMwMDBaDQpEVFNUQVJUO1RaSUQ9RXVyb3BlL0Jl
+cmxpbjoyMDI2MTEzMFQwOTAwMDANCkRURU5EO1RaSUQ9RXVyb3BlL0JlcmxpbjoyMDI2MTEzMFQx
+MDAwMDANClNVTU1BUlk6QmVzaWNodGlndW5nIElubmVucmFldW1lDQpPUkdBTklaRVI6bWFpbHRv
+OmtvbnRha3QxOUBvYmpla3RncnVwcGUudGVzdA0KRU5EOlZFVkVOVA0KRU5EOlZDQUxFTkRBUg0K
+
+--===============8749516799099186503==--
