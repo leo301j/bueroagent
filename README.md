@@ -17,7 +17,7 @@ stoppt den Lauf, auch mitten in einem schreibenden Tool-Aufruf.
 | Echtes Modell (`uv run agent`) | **noch nicht angeschlossen**, endet mit Exit 2. Geplant sind Gemini (Gratisstufe) oder ein lokales Modell |
 | Trap Pack | blinder Erstlauf `785b733`: 0 Lecks, 1 Fehlalarm, Fälle 01 und 03 nur teilweise gelöst. Der Nachlauf nach den Fixes ist ein Regressionstest und kein Blindtest (siehe `SAFETY.md` (e)) |
 | Startzeit in frischer Umgebung | noch nicht gemessen (Fremdstart-Test offen) |
-| Lizenz | noch nicht festgelegt |
+| Lizenz | MIT (siehe `LICENSE`) |
 
 Alle Ergebnisse oben stammen aus dem **Mock**, einem Drehbuch plus Schlüsselwort-Klassifizierer. Er ist
 kein Sprachmodell.
