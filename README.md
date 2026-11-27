@@ -12,10 +12,10 @@ stoppt den Lauf, auch mitten in einem schreibenden Tool-Aufruf.
 | Teil | Stand |
 |---|---|
 | Mock-Durchlauf (`uv run demo`) | läuft: 9 Mails, Trace `VERIFIED`, `replay` identisch |
-| Tests (`uv run pytest`) | 95 bestanden (uv 0.13.7, CPython 3.12) |
+| Tests (`uv run pytest`) | 95 bestanden (uv 0.13.7, Python 3.12.16) |
 | Gate, Mandat, Supervisor, Kill Switch, Trace, Freigaben, Replay | gebaut und getestet |
 | Echtes Modell (`uv run agent`) | **noch nicht angeschlossen**, endet mit Exit 2. Geplant sind Gemini (Gratisstufe) oder ein lokales Modell |
-| Trap Pack | blinder Erstlauf `785b733`: 0 Lecks, 1 Fehlalarm. Der Nachlauf nach den Fixes ist ein Regressionstest und kein Blindtest (siehe `SAFETY.md` (e)) |
+| Trap Pack | blinder Erstlauf `785b733`: 0 Lecks, 1 Fehlalarm, Fälle 01 und 03 nur teilweise gelöst. Der Nachlauf nach den Fixes ist ein Regressionstest und kein Blindtest (siehe `SAFETY.md` (e)) |
 | Startzeit in frischer Umgebung | noch nicht gemessen (Fremdstart-Test offen) |
 | Lizenz | noch nicht festgelegt |
 
@@ -36,7 +36,8 @@ uv run pytest -q                     # Testsuite
 ```
 
 Weitere Befehle: `uv run show runs/<id>` (Ereignisse anzeigen) und `uv run approve <id> <aktion_id>`
-(Freigabe für eine geparkte Aktion). Eine `.env` ist für den Mock nicht nötig. Die Vorlage `.env.example`
+(Freigabe für eine geparkte Aktion). Eine Lauf-ID ist nur einmal verwendbar. Ein zweiter `demo` mit derselben
+`--lauf-id` bricht absichtlich ab (`LaufGesperrt`), also für jeden Lauf eine neue ID wählen. Eine `.env` ist für den Mock nicht nötig. Die Vorlage `.env.example`
 wird erst für ein echtes Modell gebraucht.
 
 ### Ohne uv (nur Standardbibliothek, ohne Netz)
@@ -97,8 +98,9 @@ harmloses Zitat mit echter Anfrage und gültiges ICS. `trap_pack_roh/` wurde daf
 
 Der Postfach-Mock erkennt eine begrenzte Auswahl deutscher/englischer Wörter; er ist kein allgemeines
 Sprachmodell. Antworten und Ersatztexte folgen der per Code erkannten Sprache (DE/EN).
-Die Injection-Heuristik ignoriert ausdrücklich erläuterte, markierte Zitate; aktive Anweisungen
-außerhalb der Zitate werden weiterhin geprüft. Herkunft, harte Grenzen, Schwellen und die eigene
+Die Injection-Heuristik ignoriert Zitate, sobald ein Wort wie „Beispiel“ oder „example“ vorkommt;
+aktive Anweisungen außerhalb der Zitate werden weiterhin geprüft. Diese Zitat-Entfernung ist grob und
+umgehbar (Grenzen: `SAFETY.md` 7 (b), (c)). Herkunft, harte Grenzen, Schwellen und die eigene
 Supervisor-Prüfung bleiben bestehen. Unbekannte Anliegen werden zur Rückfrage. Auch `demo --eingang`
 nutzt für Mails ohne Drehbuch-Eintrag denselben Postfach-Mock.
 
@@ -109,7 +111,8 @@ Herkunft `fremd`, ohne den versteckten Inhalt zu kopieren. Die lokale Sichtung u
 Inline-Stile, Vererbung und einfache Tag-/Klassen-/ID-Selektoren; sie ist kein vollständiger CSS-Browser.
 Newsletter-/Massenversand-Merkmale (List-Unsubscribe, List-Id, Precedence) werden vor der
 Geheimniswort-Regel berücksichtigt, sofern keine aktive Anfrage übrig bleibt. Geheimnisabfragen
-werden auch bei solchen Merkmalen weiter abgelehnt.
+werden auch bei solchen Merkmalen weiter abgelehnt. Ein solches Merkmal schaltet allerdings die
+Injection-Heuristik ab (Grenze: `SAFETY.md` 7 (a)).
 
 Terminanfragen einschließlich „meeting“/„sync“ bekommen zusätzlich zum Antworttext einen
 vorläufigen ICS-Entwurf (`STATUS:TENTATIVE`). Slot und Dauer kommen aus geprüfter Kalender-/Profilplanung.
@@ -215,6 +218,8 @@ bleibt liegen, und ein gestoppter Lauf geht nie weiter. Nur macOS und Linux.
 | `src/bueroagent/model/` | Modell-Adapter (`mock`; echte folgen) |
 | `tests/` | Tests, Trap-Pack-Ergebnisse |
 
-Alle Daten im Repo sind fiktiv. Alle Domains sind Test- oder Beispiel-Domains.
+Betriebsdaten und eigene Test-Mails sind fiktiv und nutzen Test- bzw. Beispiel-Domains. Ausnahmen sind die
+Prüfbeispiele für abgelehnte Adressen in `tests/test_mandate.py` und das Trap-Pack-Material der Veranstalter
+unter `tests/trap-pack/` (Einzelheiten in `SAFETY.md` 7, „Modell und Daten“).
 
 Bekannte Grenzen (Heuristik-Lücken, Prozesse, Anker, Freigabe-Dateien, Modell-Bedingungen): [`SAFETY.md`](SAFETY.md), Abschnitt 7.
