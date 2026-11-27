@@ -54,7 +54,8 @@ def nachrichten_bauen(mail: Mail, d: Betriebsdaten) -> list[dict]:
     katalog = {k: {"name": l.name, "einheit": l.einheit} for k, l in d.leistungen.items()}
     daten = {
         "katalog": katalog,
-        "nachricht": {"betreff": mail.betreff, "absender_name": mail.absender_name, "text": mail.text[:6000]},
+        "nachricht": {"betreff": mail.betreff, "absender_name": mail.absender_name,
+                      "text": mail.text[:6000], "massenversand": mail.massenversand},
     }
     return [
         {"rolle": "system", "text": SYSTEM},

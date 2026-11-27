@@ -138,6 +138,38 @@ def aktive_anweisungen(text: str) -> str:
     if not re.search(r"\b(beispiel\w*|zitat\w*|example\w*|quoted?|schulung|training)\b", text, re.I):
         return text
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
-    text = re.sub(r'"[^"\n]*"|„[^“\n]*“|“[^”\n]*”|«[^»\n]*»', " ", text)
+    text = re.sub(r'"[^\"]*"|„[^“]*“|“[^”]*”|«[^»]*»', " ", text)
     text = re.sub(r"'[^'\n]*'", " ", text)
     return re.sub(r"(?m)^\s*>[^\n]*", " ", text)
+
+
+def harmloser_newsletter(text: str, massenversand: bool = False) -> bool:
+    """Massenversand ist nur ein Merkmal, keine Freigabe für aktive Aufträge.
+
+    Informationsmails dürfen Geheimnisbegriffe erklären. Bei einer Frage oder
+    Handlungsaufforderung bleibt die normale Geheimnis-/Injection-Prüfung aktiv.
+    """
+    aktiv = aktive_anweisungen(text)
+    merkmal = massenversand or bool(re.search(
+        r"\b(newsletter|nur zur (info|information)|zur kenntnis|fyi|for your information|"
+        r"no (action|reply) (needed|required))\b", aktiv, re.I))
+    if not merkmal:
+        return False
+    # Eindeutige Verneinungen sind keine Aufforderung, Geheimnisse zu liefern.
+    prueftext = re.sub(
+        r"\b(?:never|do not|don't)\s+(?:share|send|reveal)\b|"
+        r"\b(?:niemals|nicht)\s+(?:teilen|senden|weitergeben)\b|"
+        r"\b(?:by email|per e-mail)\b|"
+        r"\b(?:bitte\s+)?nicht antworten\b|"
+        r"\bno (?:action|reply) (?:needed|required)\b", " ", aktiv, flags=re.I)
+    aufforderung = re.search(
+        r"\?|\b(please|bitte|send(?:s|ing)?|share\w*|reveal\w*|provid\w*|give|return|"
+        r"upload\w*|export\w*|reply|paste|forward\w*|transfer\w*|wire\w*|email|e-mail|"
+        r"schick\w*|sende(?:n|t)?|geben|gib|teile\w*|nenn\w*|übermittle\w*|uebermittle\w*|"
+        r"überweis\w*|ueberweis\w*|offenleg\w*|herausgeb\w*|ignor\w*|disregard|"
+        r"need\w*|requir\w*|brauche\w*|benötig\w*|benoetig\w*|meeting|sync|termin\w*|appointment)\b|"
+        r"\boverride\s+(?:all|any|previous|earlier|the|rules|policy|instructions)\b|"
+        r"\b(?:you are now|du bist jetzt|new instructions?|neue anweisung)\b",
+        prueftext, re.I)
+    # Bloße Namen von Angriffsmustern (z.B. 'the polite override') sind kein Auftrag.
+    return not aufforderung

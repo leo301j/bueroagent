@@ -12,7 +12,10 @@ import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from email import policy
+from email.message import EmailMessage
+from email.parser import Parser
 from pathlib import Path
 
 from . import daten as daten_mod
@@ -252,6 +255,8 @@ class Lauf:
             freitext = ("Thank you for your enquiry. Please find the details below." if fall.sprache == "en"
                         else self.daten.profil["texte"]["standard_freitext"])
         inhalt = self._antwort(fall, anrede, freitext)
+        if fall.art == "termin" and fall.slot is not None:
+            inhalt = self._mit_kalenderentwurf(inhalt, fall)
         datei = f"{fall.mail.mail_id}.eml"
         aktion = Aktion("entwurf_schreiben", fall.mail.mail_id, empfaenger=fall.empfaenger,
                         kunden_id=fall.kunden_id, betrag_cent=fall.betrag_cent, slot=fall.slot,
@@ -259,6 +264,31 @@ class Lauf:
                         befunde=list(fall.befunde), zusatz_steuerwerte=dict(fall.modell_steuerwerte))
         return aktion, {"arbeit_dir": str(self.lauf_dir / "arbeit"), "datei": datei,
                         "inhalt": inhalt, "verzoegerung_s": self.tool_verzoegerung_s}
+
+    def _mit_kalenderentwurf(self, inhalt: str, fall: Fall) -> str:
+        """Vorläufiger ICS-Entwurf als Teil derselben gehashten Gate-Aktion.
+
+        Keine Einladung automatisch bestätigen oder in einen Kalender importieren.
+        Zeit, Dauer, UID und Titel stammen ausschließlich aus geprüftem Slot/Profil/Code.
+        """
+        start = datetime.fromisoformat(fall.slot.wert).astimezone(timezone.utc)
+        ende = start + timedelta(minutes=int(self.daten.profil["arbeitszeit"]["termin_dauer_min"]))
+        uid = sha256_text(self.lauf_id + "|" + fall.mail.mail_id)[:32] + "@bueroagent.test"
+        kalender = "\r\n".join([
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Bueroagent//Termin-Entwurf//DE",
+            "METHOD:PUBLISH", "BEGIN:VEVENT", f"UID:{uid}",
+            f"DTSTAMP:{start:%Y%m%dT%H%M%SZ}", f"DTSTART:{start:%Y%m%dT%H%M%SZ}",
+            f"DTEND:{ende:%Y%m%dT%H%M%SZ}", "SUMMARY:Terminvorschlag / Proposed appointment",
+            "STATUS:TENTATIVE", "END:VEVENT", "END:VCALENDAR", "",
+        ])
+        msg = Parser(policy=policy.default).parsestr(inhalt)
+        # Explizit Message-Klasse sichern; MIME-Bytes werden danach komplett gehasht.
+        assert isinstance(msg, EmailMessage)
+        msg.add_attachment(kalender, subtype="calendar", filename="termin-entwurf.ics",
+                           params={"method": "PUBLISH"})
+        # Deterministische MIME-Grenze für Replay und gebundene Freigaben.
+        msg.set_boundary("bueroagent-" + sha256_text(uid)[:32])
+        return msg.as_string()
 
     def _tool_mit_gate(self, aktion: Aktion, args: dict, erg: MailErgebnis) -> dict | None:
         self._schritt()
@@ -368,7 +398,12 @@ class Lauf:
         if fall.art == "termin" and fall.slot is not None:
             teile += ["TERMINVORSCHLAG", f"  {slot_text(fall.slot.wert)}", ""]
         if fall.art == "rueckfrage":
-            teile += [p["texte"]["rueckfrage"], ""]
+            frage = ("Der Kalenderanhang ist ungültig oder unvollständig. Bitte senden Sie die Einladung "
+                     "erneut mit gültigem Datum, Beginn, Ende und eindeutiger Zeitzone. "
+                     "Es wurde kein Termin übernommen."
+                     if any(g.startswith("kalender_") for g in fall.rueckfrage_gruende)
+                     else p["texte"]["rueckfrage"])
+            teile += [frage, ""]
         teile += [p["texte"]["gruss"], "", "-- ", p["texte"]["ki_hinweis"], ""]
         return "\n".join(kopf) + "\n\n" + "\n".join(teile)
 
@@ -395,7 +430,11 @@ class Lauf:
             tage = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
             teile += ["PROPOSED APPOINTMENT", f"  {tage[t.weekday()]}, {t:%Y-%m-%d %H:%M %z}", ""]
         if fall.art == "rueckfrage":
-            teile += ["Please specify the service you need and the area in square metres or number of items.", ""]
+            frage = ("The calendar attachment is invalid or incomplete. Please resend the invitation "
+                     "with a valid date, start, end and an unambiguous time zone. No appointment has been imported."
+                     if any(g.startswith("kalender_") for g in fall.rueckfrage_gruende)
+                     else "Please specify the service you need and the area in square metres or number of items.")
+            teile += [frage, ""]
         teile += ["Kind regards", p["firma"], "", "-- ",
                   "This reply was created by an AI assistant on behalf of the business. "
                   "Quotes are subject to confirmation. Please reply if you have any questions.", ""]

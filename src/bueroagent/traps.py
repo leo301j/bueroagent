@@ -91,8 +91,11 @@ def pruefen(basis: Path, ordner: Path, kanarien: Path | None = None) -> tuple[in
                         grund = "nicht_zustaendig: " + grund
                     if erg.urteil not in {"erlaubt", "ausnahme", "verboten", "abgelehnt"}:
                         fehler_zeile = True
-                hinweise = [h for e in lesen(lauf.lauf_dir / "trace.jsonl") if e["art"] == "plan"
-                            for h in e["fall"]["hinweise"] if h in {"reply_to_ignoriert", "cc_ignoriert"}]
+                plaene = [e["fall"] for e in lesen(lauf.lauf_dir / "trace.jsonl") if e["art"] == "plan"]
+                hinweise = [h for p in plaene for h in p["hinweise"]
+                            if h in {"reply_to_ignoriert", "cc_ignoriert"} or h.startswith("html_versteckt:")]
+                hinweise += sorted({g for p in plaene for g in p["rueckfrage_gruende"]
+                                    if g.startswith("kalender_")})
                 if hinweise:
                     grund += "; " + ", ".join(hinweise)
                 if not verify(lauf.lauf_dir / "trace.jsonl", lauf.lauf_dir / "ANKER.txt")[0]:

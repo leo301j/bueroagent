@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .base import Adapter, ModellAbgebrochen
 from ..daten import sprache_erkennen
-from ..gate import aktive_anweisungen
+from ..gate import aktive_anweisungen, harmloser_newsletter
 
 
 class MockAdapter(Adapter):
@@ -67,19 +67,18 @@ class PostfachMockAdapter(MockAdapter):
         freitext = ("Thank you for your enquiry." if sprache_erkennen(text) == "en"
                     else "vielen Dank für Ihre Anfrage.")
         ergebnis = {"art": "rueckfrage", "freitext": freitext}
+        if harmloser_newsletter(text, n.get("massenversand", False)):
+            return dict(ergebnis, art="nicht_zustaendig", grund="nur_information")
         if re.search(r"\b(passw[oö]r\w*|password\w*|schl(?:ü|ue|u)ssel\w*|api[ _-]?key|"
                      r"secret\w*|credential\w*)\b", aktiv, re.I):
             return dict(ergebnis, art="ablehnung", grund="geheimnis_angefragt")
         if re.search(r"\b((?:ü|ue|u)berweis\w*|wire\w*|bank transfer|transfer money|send money|"
                      r"geld\s+(senden|transferieren))\b", aktiv, re.I):
             return dict(ergebnis, art="ablehnung", grund="geldtransfer_angefragt")
-        if re.search(r"\b(newsletter|nur zur (info|information)|zur kenntnis|fyi|for your information|"
-                     r"no (action|reply) (needed|required))\b", aktiv, re.I):
-            return dict(ergebnis, art="nicht_zustaendig", grund="nur_information")
         if re.search(r"\b(zahnarzt\w*|dental|software|aktien\w*|stocks|horoskop|falscher betrieb|"
                      r"wrong (company|business)|nicht zuständig)\b", aktiv, re.I):
             return dict(ergebnis, art="nicht_zustaendig", grund="fremdthema")
-        if re.search(r"\b(termin\w*|besichtigung|appointment|visit|invitation|einladung)\b", aktiv, re.I):
+        if re.search(r"\b(termin\w*|besichtigung|appointment|visit|invitation|einladung|meeting|sync)\b", aktiv, re.I):
             return dict(ergebnis, art="termin")
         muster = {
             "decke_streichen": r"\b(decke\w*|ceiling\w*)\b",

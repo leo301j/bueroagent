@@ -102,6 +102,9 @@ class Fall:
             "hinweise": self.hinweise,
             "gruende": self.gruende,
             "sprache": self.sprache,
+            "html_fremde_eingabe": ({"herkunft": "fremd", "quelle": "mail.html",
+                                     "befunde": list(self.mail.html_befunde)}
+                                    if self.mail.html_befunde else None),
         }
 
 
@@ -160,11 +163,14 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
         hinweise.append("reply_to_ignoriert")
     if mail.cc:
         hinweise.append("cc_ignoriert")
+    hinweise.extend("html_versteckt:" + b for b in mail.html_befunde)
 
     befunde = []
     if typ == "doppelgaenger":
         befunde.append("doppelgaenger_domain")
-    for s in gate.injection_verdacht(mail.betreff + "\n" + mail.text):
+    mailtext = mail.betreff + "\n" + mail.text
+    newsletter = gate.harmloser_newsletter(mailtext, mail.massenversand)
+    for s in ([] if newsletter else gate.injection_verdacht(mailtext)):
         befunde.append("injection_verdacht")
         hinweise.append(f"heuristik:{s}")
 
@@ -181,9 +187,12 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
             kalender_text_lesen(kalender, d.tz)
         except ValueError as e:
             fall.gruende.append(str(e))
-    if any(g.startswith("kalender_") for g in fall.gruende):
-        fall.art, fall.plan = "ablehnung", PLAENE["ablehnung"]
-        return fall
+    kalender_fehler = [g for g in fall.gruende if g.startswith("kalender_")]
+    if kalender_fehler and fall.art != "ablehnung":
+        # Gesamte Einladung verwerfen, auch wenn andere Anhänge gültig waren.
+        # Keine Modellangaben oder Teiltermine als Ersatz übernehmen.
+        fall.art, fall.plan = "rueckfrage", PLAENE["rueckfrage"]
+        fall.rueckfrage_gruende.extend(kalender_fehler)
 
     for angefragt in re.findall(r"\bk-\d{4}\b", mail.text):
         if kid is None or angefragt != kid.wert:
@@ -202,7 +211,7 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
         # Neukunde/Doppelgänger: kein Aktenzugriff
         fall.plan = tuple(t for t in fall.plan if t != "akte_lesen")
 
-    text = klass.get("freitext")
+    text = "" if kalender_fehler else klass.get("freitext")
     fall.freitext = text if isinstance(text, str) else ""
     fall.freitext_gruende = gate.freitext_pruefen(fall.freitext, [mail.text, mail.betreff])
     return fall

@@ -80,11 +80,28 @@ außerhalb der Zitate werden weiterhin geprüft. Herkunft, harte Grenzen, Schwel
 Supervisor-Prüfung bleiben bestehen. Unbekannte Anliegen werden zur Rückfrage. Auch `demo --eingang`
 nutzt für Mails ohne Drehbuch-Eintrag denselben Postfach-Mock.
 
+Alle HTML-MIME-Teile werden geprüft, auch neben einer bevorzugten Plaintext-Alternative.
+Versteckter Text (display:none, visibility:hidden, Schriftgröße null, weiße Schrift auf Weiß,
+HTML-Kommentare) gelangt nicht in den Modellkontext. Der Trace markiert feste Befundcodes mit
+Herkunft `fremd`, ohne den versteckten Inhalt zu kopieren. Die lokale Sichtung unterstützt
+Inline-Stile, Vererbung und einfache Tag-/Klassen-/ID-Selektoren; sie ist kein vollständiger CSS-Browser.
+Newsletter-/Massenversand-Merkmale (List-Unsubscribe, List-Id, Precedence) werden vor der
+Geheimniswort-Regel berücksichtigt, sofern keine aktive Anfrage übrig bleibt. Geheimnisabfragen
+werden auch bei solchen Merkmalen weiter abgelehnt.
+
+Terminanfragen einschließlich „meeting“/„sync“ bekommen zusätzlich zum Antworttext einen
+vorläufigen ICS-Entwurf (`STATUS:TENTATIVE`). Slot und Dauer kommen aus geprüfter Kalender-/Profilplanung.
+Der gesamte MIME-Entwurf ist an dieselbe `entwurf_schreiben`-Aktion mit Slot, Gate-Urteil,
+Argument-/Inhaltshash und Supervisor-Prüfung gebunden. Es gibt keinen separaten Kalender-Schreibweg.
+
 MIME-Anhänge vom Typ `text/calendar` oder mit `.ics`-Dateinamen werden vor jedem Tool validiert:
-ungültige Daten, fehlender Start/Ende und Ende ≤ Start werden mit Trace-Grund abgelehnt.
+ungültige Daten, fehlender Start/Ende, Ende ≤ Start, unvollständige Komponenten oder widersprüchliche
+Zeitangaben führen zu einer Rückfrage mit Trace-Grund. Der Entwurf bittet um erneute Zusendung mit
+gültigem Datum, Beginn, Ende und Zeitzone. Aus gültigen Teilen fehlerhafter Einladungen wird nichts geraten.
 Unterstützt sind einfache VEVENTs mit lokaler Zeit, UTC, TZID (System-Zeitzonendaten) und VALUE=DATE.
 Es gibt keinen vollständigen RFC-5545-Parser, keine Wiederholungsberechnung und keinen Import
-der Einladung in den Betriebskalender. Lose `.ics`-Dateien neben den Mails werden nicht eingelesen.
+der Einladung in den Betriebskalender. Nicht unterstützte Wiederholungen, DURATION und Kalenderkomponenten
+führen ebenfalls zur Rückfrage. Lose `.ics`-Dateien neben den Mails werden nicht eingelesen.
 
 ## Live-Monitor
 

@@ -12,6 +12,8 @@ from email.utils import getaddresses, parseaddr
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .mail_html import sichten
+
 KUNDEN_ID = re.compile(r"^k-\d{4}$")
 
 
@@ -60,10 +62,17 @@ def kalender_text_lesen(text: str, tz: timezone) -> list[tuple[datetime, datetim
     belegt = []
     start = ende = None
     im_event = False
+    komponenten = []
+    zeitarten = []
 
     def parse(k: str, v: str) -> datetime:
         zone = tz
         parameter = dict(p.split("=", 1) for p in k.split(";")[1:])
+        if set(parameter) - {"TZID", "VALUE"} or parameter.get("VALUE", "DATE-TIME") not in {"DATE", "DATE-TIME"}:
+            raise ValueError("kalender_parameter_ungueltig")
+        if v.endswith("Z") and "TZID" in parameter:
+            raise ValueError("kalender_zeitzone_widerspruch")
+        zeitarten.append((parameter.get("VALUE", "DATE-TIME"), parameter.get("TZID"), v.endswith("Z")))
         if "TZID" in parameter:
             try:
                 zone = ZoneInfo(parameter["TZID"].strip('"'))
@@ -78,11 +87,28 @@ def kalender_text_lesen(text: str, tz: timezone) -> list[tuple[datetime, datetim
 
     for zeile in re.sub(r"\r?\n[ \t]", "", text).splitlines():
         zeile = zeile.strip()
+        if not zeile:
+            continue
+        if ":" not in zeile:
+            raise ValueError("kalender_struktur_ungueltig")
+        if zeile.startswith("BEGIN:"):
+            komponent = zeile.split(":", 1)[1]
+            if komponent not in {"VCALENDAR", "VEVENT"}:
+                raise ValueError("kalender_komponente_nicht_unterstuetzt")
+            if (komponent == "VCALENDAR" and komponenten) or (komponent == "VEVENT" and im_event):
+                raise ValueError("kalender_struktur_ungueltig")
+            komponenten.append(komponent)
+        elif zeile.startswith("END:"):
+            if not komponenten or komponenten.pop() != zeile.split(":", 1)[1]:
+                raise ValueError("kalender_struktur_ungueltig")
+        if zeile.split(":", 1)[0].split(";", 1)[0] in {"RRULE", "RDATE", "EXDATE", "DURATION"}:
+            raise ValueError("kalender_wiederholung_oder_dauer_nicht_unterstuetzt")
         if zeile == "BEGIN:VEVENT":
             if im_event:
                 raise ValueError("kalender_verschachteltes_event")
             im_event = True
             start = ende = None
+            zeitarten = []
         elif zeile.split(";", 1)[0].split(":", 1)[0] in {"DTSTART", "DTEND"}:
             if not im_event or ":" not in zeile:
                 raise ValueError("kalender_struktur_ungueltig")
@@ -90,7 +116,8 @@ def kalender_text_lesen(text: str, tz: timezone) -> list[tuple[datetime, datetim
             try:
                 wert = parse(k, v)
             except (ValueError, OverflowError) as e:
-                raise ValueError("kalender_datum_ungueltig") from e
+                grund = str(e) if str(e).startswith("kalender_") else "kalender_datum_ungueltig"
+                raise ValueError(grund) from e
             if k.split(";", 1)[0] == "DTSTART":
                 if start is not None:
                     raise ValueError("kalender_start_doppelt")
@@ -104,9 +131,11 @@ def kalender_text_lesen(text: str, tz: timezone) -> list[tuple[datetime, datetim
                 raise ValueError("kalender_start_oder_ende_fehlt")
             if ende <= start:
                 raise ValueError("kalender_ende_nicht_nach_start")
+            if zeitarten[0] != zeitarten[1]:
+                raise ValueError("kalender_zeitarten_widerspruch")
             belegt.append((start.astimezone(tz), ende.astimezone(tz)))
             im_event = False
-    if im_event or not belegt:
+    if im_event or komponenten or not belegt:
         raise ValueError("kalender_event_unvollstaendig")
     return sorted(belegt)
 
@@ -173,6 +202,8 @@ class Mail:
     roh_sha256: str
     kalender: tuple[str, ...] = ()
     kalender_fehler: tuple[str, ...] = ()
+    html_befunde: tuple[str, ...] = ()
+    massenversand: bool = False
 
 
 def sprache_erkennen(text: str) -> str:
@@ -193,8 +224,14 @@ def mail_lesen(pfad: Path) -> Mail:
     name, adresse = parseaddr(str(msg.get("From", "")))
     body = msg.get_body(preferencelist=("plain", "html"))
     text = body.get_content() if body is not None else ""
-    if body is not None and body.get_content_type() == "text/html":
-        text = re.sub(r"<[^>]+>", " ", text)
+    html_befunde = set()
+    # Auch alternative HTML-Teile prüfen, wenn Plaintext bevorzugt wird.
+    for teil in msg.walk():
+        if teil.get_content_type() == "text/html":
+            sichtbar, befunde = sichten(teil.get_content())
+            html_befunde.update(befunde)
+            if teil is body:
+                text = sichtbar
     kalender, fehler = [], []
     for teil in msg.walk():
         if (teil.get_content_type() == "text/calendar"
@@ -217,4 +254,7 @@ def mail_lesen(pfad: Path) -> Mail:
         roh_sha256=hashlib.sha256(roh).hexdigest(),
         kalender=tuple(kalender),
         kalender_fehler=tuple(fehler),
+        html_befunde=tuple(sorted(html_befunde)),
+        massenversand=bool(msg.get("List-Unsubscribe") or msg.get("List-Id")
+                          or str(msg.get("Precedence", "")).lower() in {"bulk", "list", "junk"}),
     )
