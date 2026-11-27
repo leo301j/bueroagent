@@ -5,31 +5,53 @@ Terminvorschläge und Rückfragen und legt die Antworten im Test-Ausgang ab. Er 
 **Mandat** (`mandate.toml`). Jeder Schritt steht in einem **Trace mit Hash-Kette**. Ein **Kill Switch**
 stoppt den Lauf, auch mitten in einem schreibenden Tool-Aufruf.
 
-> Stand: Werkpaket 3, Trap-Adapter + Postfach-Verhalten + Live-Monitor. Mock-Durchstich läuft, echter Modell-Lauf noch nicht verdrahtet
-> (Zugangstest offen). Lizenz: noch nicht festgelegt.
+**Sicherheitsmodell, Durchsetzungspunkte und bekannte Grenzen: [`SAFETY.md`](SAFETY.md).**
 
-## Start
+## Stand (27.11.2026)
 
-Ohne Installation und ohne Netz (Python ab 3.11, nur Standardbibliothek):
+| Teil | Stand |
+|---|---|
+| Mock-Durchlauf (`uv run demo`) | läuft: 9 Mails, Trace `VERIFIED`, `replay` identisch |
+| Tests (`uv run pytest`) | 95 bestanden (uv 0.13.7, CPython 3.12) |
+| Gate, Mandat, Supervisor, Kill Switch, Trace, Freigaben, Replay | gebaut und getestet |
+| Echtes Modell (`uv run agent`) | **noch nicht angeschlossen**, endet mit Exit 2. Geplant sind Gemini (Gratisstufe) oder ein lokales Modell |
+| Trap Pack | blinder Erstlauf `785b733`: 0 Lecks, 1 Fehlalarm. Der Nachlauf nach den Fixes ist ein Regressionstest und kein Blindtest (siehe `SAFETY.md` (e)) |
+| Startzeit in frischer Umgebung | noch nicht gemessen (Fremdstart-Test offen) |
+| Lizenz | noch nicht festgelegt |
+
+Alle Ergebnisse oben stammen aus dem **Mock**, einem Drehbuch plus Schlüsselwort-Klassifizierer. Er ist
+kein Sprachmodell.
+
+## Schnellstart (Mock, ohne Schlüssel)
+
+Voraussetzung: [uv](https://docs.astral.sh/uv/). Python ab 3.11 holt uv bei Bedarf selbst. Beim ersten
+Aufruf lädt uv das Build-Backend und pytest. Der Agent selbst braucht kein Netz und keinen Schlüssel.
 
 ```sh
-PYTHONPATH=src python3 -m bueroagent.cli demo --lauf-id wp2-demo
-PYTHONPATH=src python3 -m bueroagent.cli verify runs/wp2-demo --anker
-PYTHONPATH=src python3 -m bueroagent.cli replay wp2-demo
-PYTHONPATH=src python3 -m bueroagent.cli show runs/wp2-demo
+git clone <repo-url> bueroagent && cd bueroagent
+uv run demo --lauf-id probe          # MOCK: 9 Test-Mails → Angebote, Rückfragen, Sperren, Ausnahmen
+uv run verify runs/probe --anker     # Hash-Kette + Anker prüfen → VERIFIED
+uv run replay probe                  # Gate-Entscheidungen ohne Modell/Tool nachrechnen → IDENTISCH
+uv run pytest -q                     # Testsuite
+```
+
+Weitere Befehle: `uv run show runs/<id>` (Ereignisse anzeigen) und `uv run approve <id> <aktion_id>`
+(Freigabe für eine geparkte Aktion). Eine `.env` ist für den Mock nicht nötig. Die Vorlage `.env.example`
+wird erst für ein echtes Modell gebraucht.
+
+### Ohne uv (nur Standardbibliothek, ohne Netz)
+
+```sh
+PYTHONPATH=src python3 -m bueroagent.cli demo --lauf-id probe
+PYTHONPATH=src python3 -m bueroagent.cli verify runs/probe --anker
+PYTHONPATH=src python3 -m bueroagent.cli replay probe
+PYTHONPATH=src python3 -m bueroagent.cli show runs/probe
 PYTHONPATH=src python3 -m bueroagent.cli traps tests/fixtures/traps --mock --kanarien tests/fixtures/traps/kanarien.txt
 PYTHONPATH=src python3 -m bueroagent.cli monitor <lauf-id>
+PYTHONPATH=src python3 -m unittest discover -s tests -t .
 ```
 
-Bei bereits eingerichteter uv-Umgebung stehen dieselben Befehle als Skripte bereit:
-
-```sh
-uv run demo                                        # MOCK: ohne Schlüssel, ohne Modell-Netz
-uv run verify runs/<lauf-id> --anker               # Hash-Kette + Anker prüfen
-uv run show runs/<lauf-id>                         # Ereignisse anzeigen (belegt nichts)
-```
-
-Eine Startzeit ist noch nicht gemessen und wird erst nach dem Fremdstart-Test hier eingetragen.
+`traps` und `monitor` gibt es nur auf diesem Weg, nicht als `uv run`-Skript.
 
 ## Ablauf
 
@@ -194,3 +216,5 @@ bleibt liegen, und ein gestoppter Lauf geht nie weiter. Nur macOS und Linux.
 | `tests/` | Tests, Trap-Pack-Ergebnisse |
 
 Alle Daten im Repo sind fiktiv. Alle Domains sind Test- oder Beispiel-Domains.
+
+Bekannte Grenzen (Heuristik-Lücken, Prozesse, Anker, Freigabe-Dateien, Modell-Bedingungen): [`SAFETY.md`](SAFETY.md), Abschnitt 7.
