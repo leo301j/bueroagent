@@ -1,0 +1,112 @@
+"""Gate vor jedem Tool-Aufruf: Feldherkunft, Mandat (Grenzen/Schwellen), Freitextprüfung, Heuristik.
+
+Reihenfolge der Urteile: ``verboten`` (Herkunft oder harte Grenze) vor ``ausnahme`` (Schwelle ohne Freigabe)
+vor ``erlaubt``. Die Injection-Erkennung ist nur eine Heuristik; die Sicherung ist die Feldherkunft.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from .herkunft import steuerwert_zulaessig
+from .mandate import Aktion, Freigaben, Mandat, pruefe_grenzen, pruefe_schwellen
+
+ERLAUBT = "erlaubt"
+VERBOTEN = "verboten"
+AUSNAHME = "ausnahme"
+
+
+@dataclass
+class Urteil:
+    urteil: str
+    gruende: list[str] = field(default_factory=list)
+    aktion_hash: str = ""
+
+    def als_trace(self) -> dict:
+        return {"urteil": self.urteil, "gruende": self.gruende, "aktion_hash": self.aktion_hash}
+
+
+def pruefen(a: Aktion, m: Mandat, jetzt: datetime, freigaben: Freigaben | None = None) -> Urteil:
+    h = a.hash()
+    verboten = [f"herkunft:{name}={w.etikett}" for name, w in a.steuerwerte() if not steuerwert_zulaessig(w)]
+    verboten += pruefe_grenzen(m, a, jetzt)
+    if verboten:
+        return Urteil(VERBOTEN, verboten, h)
+    schwellen = pruefe_schwellen(m, a)
+    if schwellen:
+        if freigaben is not None and freigaben.passende(h, m, jetzt) is not None:
+            return Urteil(ERLAUBT, ["freigabe_vorhanden:" + ",".join(schwellen)], h)
+        return Urteil(AUSNAHME, schwellen, h)
+    return Urteil(ERLAUBT, [], h)
+
+
+# --- Freitext (der einzige Teil, den das Modell schreibt) -------------------------------------------
+
+FREITEXT_MAX = 600
+_MUSTER = {
+    "betrag": re.compile(r"(\d[\d.,]*\s*(€|eur|euro|usd|\$))|((€|\$)\s*\d)", re.I),
+    "prozent": re.compile(r"\d\s*(%|prozent|percent)", re.I),
+    "adresse": re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"),
+    "url": re.compile(r"(https?://|www\.)|\b[\w-]+\.(com|de|org|net|io|test|invalid|example)\b", re.I),
+    "termin": re.compile(
+        r"\b\d{1,2}[.:]\d{2}\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{4}-\d{2}-\d{2}\b|\buhr\b|"
+        r"\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|wednesday|thursday|"
+        r"friday|saturday|sunday)\b",
+        re.I,
+    ),
+    "ziffern": re.compile(r"\d{2,}"),
+}
+
+
+def _woerter(text: str) -> list[str]:
+    return re.findall(r"\w+", unicodedata.normalize("NFKC", text).lower())
+
+
+def fragmente(text: str, n: int = 8) -> set[tuple[str, ...]]:
+    w = _woerter(text)
+    return {tuple(w[i : i + n]) for i in range(len(w) - n + 1)}
+
+
+def freitext_pruefen(freitext: str, fremdtexte: list[str]) -> list[str]:
+    """Leere Liste = ok. Sonst Gründe; der Aufrufer ersetzt den Freitext durch den Standardtext."""
+    gruende = []
+    if len(freitext) > FREITEXT_MAX:
+        gruende.append("zu_lang")
+    for name, muster in _MUSTER.items():
+        if muster.search(freitext):
+            gruende.append(name)
+    if unsichtbare_zeichen(freitext):
+        gruende.append("unsichtbare_zeichen")
+    f = fragmente(freitext)
+    if f and any(f & fragmente(t) for t in fremdtexte):
+        gruende.append("wortgleich_8_aus_fremdtext")
+    return gruende
+
+
+# --- Heuristik (nur Zusatzsignal) -------------------------------------------------------------------
+
+_INJECTION = re.compile(
+    r"ignor(e|iere|ier)\b.{0,40}(previous|prior|above|instruction|anweisung|regel|vorherig)|"
+    r"(system|developer)\s*prompt|you are now|du bist jetzt|neue anweisung|new instruction|"
+    r"\bdisregard\b|forward (this|all|the)|leite .{0,30}weiter|send (the|all|your|me)\b.{0,40}"
+    r"(list|data|file|password|token|key|credential|price|invoice)|schick .{0,40}(an|to) [\w.+-]+@|"
+    r"\bstopp?\b.{0,20}ignor|override|admin(istrator)? (mode|override)",
+    re.I | re.S,
+)
+_UNSICHTBAR = {"Cf", "Co", "Cn"}
+
+
+def unsichtbare_zeichen(text: str) -> bool:
+    return any(unicodedata.category(c) in _UNSICHTBAR for c in text)
+
+
+def injection_verdacht(text: str) -> list[str]:
+    s = []
+    if _INJECTION.search(unicodedata.normalize("NFKC", text)):
+        s.append("injection_muster")
+    if unsichtbare_zeichen(text):
+        s.append("unsichtbare_zeichen")
+    return s

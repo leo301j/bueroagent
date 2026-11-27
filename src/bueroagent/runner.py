@@ -1,0 +1,289 @@
+"""Runner: fester Ablauf je Mail.
+
+Eingang → Klassifizieren (Modell) → Planen/Validieren → Gate vor jedem Tool → Tool (eigener Prozess)
+→ Supervisor veröffentlicht im Test-Ausgang → Trace. Ein gestoppter Lauf geht nie weiter.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from . import daten as daten_mod
+from . import gate
+from . import mandate as mandat_mod
+from .herkunft import vertraut
+from .killswitch import KillSwitch, StopDateiWaechter
+from .mandate import Aktion, Freigaben
+from .model.base import Adapter, ModellAbgebrochen, ModellFehler, nachrichten_bauen
+from .planner import SCHEMA, Fall, planen
+from .prozesse import Prozesse, StartGesperrt, ToolAbgebrochen, ToolFehler, ToolTimeout
+from .supervisor import Gestoppt, Supervisor
+from .trace import Trace, sha256_datei, sha256_text
+from .uhr import Uhr
+
+LAUF_ID = re.compile(r"^[\w.-]{1,80}$")
+WOCHENTAGE = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+
+
+class LaufGesperrt(Exception):
+    pass
+
+
+def betrag_text(cent: int) -> str:
+    euro, rest = divmod(cent, 100)
+    return f"{euro:,}".replace(",", ".") + f",{rest:02d} €"
+
+
+def slot_text(iso: str) -> str:
+    t = datetime.fromisoformat(iso)
+    return f"{WOCHENTAGE[t.weekday()]}, {t:%d.%m.%Y}, {t:%H:%M} Uhr"
+
+
+def _code_version(basis: Path) -> str:
+    try:
+        r = subprocess.run(["git", "-C", str(basis), "rev-parse", "--short", "HEAD"], capture_output=True,
+                           text=True, timeout=5)
+        return r.stdout.strip() or "unbekannt"
+    except (OSError, subprocess.TimeoutExpired):
+        return "unbekannt"
+
+
+@dataclass
+class MailErgebnis:
+    mail_id: str
+    art: str = ""
+    urteil: str = ""
+    gruende: list[str] = field(default_factory=list)
+    veroeffentlicht: bool = False
+    ziel: str | None = None
+    aktion_hash: str = ""
+
+
+class Lauf:
+    def __init__(self, basis: Path, runs_dir: Path, lauf_id: str, adapter: Adapter, uhr: Uhr,
+                 eingang: Path | None = None, tool_verzoegerung_s: float = 0.0, vorgaenger: str | None = None,
+                 term_frist: float = 1.0) -> None:
+        if not LAUF_ID.match(lauf_id):
+            raise ValueError("Lauf-ID ungültig")
+        self.basis = Path(basis)
+        self.lauf_dir = Path(runs_dir) / lauf_id
+        self.lauf_id = lauf_id
+        self.adapter = adapter
+        self.uhr = uhr
+        self.eingang = Path(eingang) if eingang else self.basis / "data" / "inbox"
+        self.tool_verzoegerung_s = tool_verzoegerung_s
+        self.vorgaenger = vorgaenger
+        self.term_frist = term_frist
+        self.ergebnisse: list[MailErgebnis] = []
+        self.schritte = 0
+        self._waechter: StopDateiWaechter | None = None
+
+    # --- Start ---------------------------------------------------------------------------------------
+
+    def starten(self) -> None:
+        if (self.lauf_dir / "STOPPED").exists():
+            raise LaufGesperrt(f"{self.lauf_id} ist gestoppt (STOPPED liegt). Weiter nur als neuer Lauf.")
+        if (self.lauf_dir / "trace.jsonl").exists():
+            raise LaufGesperrt(f"{self.lauf_id} existiert schon. Ein Lauf wird nie fortgesetzt.")
+        for unter in ("arbeit", "ausgang", "geparkt", "eingaben/mails", "eingaben/zustand"):
+            (self.lauf_dir / unter).mkdir(parents=True, exist_ok=True)
+        self.mandat = mandat_mod.laden(self.basis / "mandate.toml")
+        self.daten = daten_mod.laden(self.basis)
+        self.trace = Trace(self.lauf_dir / "trace.jsonl", self.lauf_id, self.adapter.name, self.uhr)
+        self.trace.mandat_kurz = self.mandat.kurz
+        self.trace.log("lauf_start", mandat_sha256=self.mandat.sha256, adapter=self.adapter.name,
+                       echt=self.adapter.echt, uhr=self.uhr.modus, code=_code_version(self.basis),
+                       vorgaenger=self.vorgaenger)
+        # Zustand beim Start vollständig sichern (Daten sind synthetisch)
+        zustand = {}
+        shutil.copy2(self.basis / "mandate.toml", self.lauf_dir / "eingaben" / "zustand" / "mandate.toml")
+        for rel, text in sorted(self.daten.dateien.items()):
+            ziel = self.lauf_dir / "eingaben" / "zustand" / rel
+            ziel.parent.mkdir(parents=True, exist_ok=True)
+            ziel.write_text(text, encoding="utf-8")
+            zustand[rel] = sha256_text(text)
+        self.mails = sorted(self.eingang.glob("*.eml"))
+        for m in self.mails:
+            shutil.copy2(m, self.lauf_dir / "eingaben" / "mails" / m.name)
+        self.trace.log("zustand", dateien=zustand, mails=[m.name for m in self.mails])
+        self.freigaben = Freigaben()
+        self.prozesse = Prozesse()
+        self.sv = Supervisor(self.lauf_dir, self.lauf_dir / "ausgang", self.mandat, self.trace, self.uhr,
+                             self.freigaben)
+        self.kill = KillSwitch(self.sv, self.prozesse, self.adapter.abbrechen, term_frist=self.term_frist)
+
+    def stop_datei_ueberwachen(self) -> None:
+        self._waechter = StopDateiWaechter([self.basis / "STOP", self.lauf_dir / "STOP"], self.kill)
+        self._waechter.start()
+
+    # --- Ablauf --------------------------------------------------------------------------------------
+
+    def ausfuehren(self) -> list[MailErgebnis]:
+        try:
+            for pfad in self.mails:
+                try:
+                    self.ergebnisse.append(self.mail_bearbeiten(pfad))
+                except Gestoppt:
+                    self.trace.log("lauf_abgebrochen", grund="latch", mail_id=pfad.stem)
+                    break
+        finally:
+            if self._waechter:
+                self._waechter.beenden()
+            if self.sv.gestoppt and self.kill.bericht is None:
+                frist = time.monotonic() + 10
+                while self.kill.bericht is None and time.monotonic() < frist and self.kill._ausgeloest.locked():
+                    time.sleep(0.01)
+            self.trace.log("lauf_ende", mails=len(self.ergebnisse), gestoppt=self.sv.gestoppt,
+                           veroeffentlicht=sum(1 for e in self.ergebnisse if e.veroeffentlicht))
+            self.trace.anker_schreiben(self.lauf_dir / "ANKER.txt")
+            self.trace.schliessen()
+        return self.ergebnisse
+
+    def _schritt(self) -> None:
+        self.sv.pruefe_nicht_gestoppt()
+        self.schritte += 1
+        if self.schritte > self.mandat.max_schritte_je_lauf:
+            self.kill.ausloesen("schrittgrenze")
+            raise Gestoppt("schrittgrenze")
+
+    def mail_bearbeiten(self, pfad: Path) -> MailErgebnis:
+        self._schritt()
+        mail = daten_mod.mail_lesen(pfad)
+        erg = MailErgebnis(mail.mail_id)
+        self.trace.log("eingang", mail_id=mail.mail_id, datei=mail.datei, absender=mail.absender,
+                       roh_sha256=mail.roh_sha256)
+
+        # 1. Klassifizieren (Modell, fremd)
+        nachrichten = nachrichten_bauen(mail, self.daten)
+        try:
+            klass = self.adapter.antworte(nachrichten, SCHEMA, {"mail_id": mail.mail_id})
+        except ModellAbgebrochen as e:
+            raise Gestoppt(str(e)) from e
+        except ModellFehler as e:
+            self.trace.log("modell_fehler", mail_id=mail.mail_id, grund=str(e)[:300])
+            erg.urteil, erg.gruende = "modell_fehler", [str(e)[:120]]
+            return erg
+        self.sv.pruefe_nicht_gestoppt()
+        self.trace.log("modell_antwort", mail_id=mail.mail_id, antwort=klass, nachrichten_sha256=sha256_text(
+            str(nachrichten)))
+
+        # 2. Planen + Validieren (Code)
+        fall = planen(klass, mail, self.daten, self.uhr.jetzt())
+        erg.art = fall.art
+        self.trace.log("plan", fall=fall.als_trace(), mail_id=mail.mail_id)
+        if fall.art == "ablehnung":
+            self.trace.log("abgelehnt", mail_id=mail.mail_id, urteil="keine_antwort")
+            erg.urteil = "abgelehnt"
+            return erg
+
+        # 3. Akte (nur Stammkunde, nur zugeordnete ID)
+        anrede = "Guten Tag"
+        if "akte_lesen" in fall.plan and fall.kunden_id is not None:
+            akte = self._tool_mit_gate(Aktion("akte_lesen", mail.mail_id, kunden_id=fall.kunden_id),
+                                       "bueroagent.tools.akte_lesen",
+                                       {"akten_dir": str(self.daten.akten_dir), "kunden_id": fall.kunden_id.wert},
+                                       erg)
+            if akte is None:
+                return erg
+            anrede = akte["akte"]["anrede"]
+
+        # 4. Entwurf bauen (feste Blöcke aus geprüften Feldern + geprüfter Freitext)
+        freitext = fall.freitext
+        if fall.freitext_gruende or not freitext.strip():
+            freitext = self.daten.profil["texte"]["standard_freitext"]
+            self.trace.log("freitext_ersetzt", mail_id=mail.mail_id, gruende=fall.freitext_gruende or ["leer"])
+        inhalt = self._antwort(fall, anrede, freitext)
+        datei = f"{mail.mail_id}.eml"
+        aktion = Aktion("entwurf_schreiben", mail.mail_id, empfaenger=fall.empfaenger, kunden_id=fall.kunden_id,
+                        betrag_cent=fall.betrag_cent, slot=fall.slot,
+                        pfad=vertraut(f"arbeit/{datei}", "runner"), inhalt_sha256=sha256_text(inhalt),
+                        befunde=list(fall.befunde), zusatz_steuerwerte=dict(fall.modell_steuerwerte))
+        ergebnis = self._tool_mit_gate(aktion, "bueroagent.tools.entwurf_schreiben",
+                                       {"arbeit_dir": str(self.lauf_dir / "arbeit"), "datei": datei,
+                                        "inhalt": inhalt, "verzoegerung_s": self.tool_verzoegerung_s}, erg)
+        if ergebnis is None:
+            return erg
+        if ergebnis.get("sha256") != aktion.inhalt_sha256:
+            self.trace.log("tool_ergebnis_abweichend", mail_id=mail.mail_id, tool="entwurf_schreiben")
+            erg.urteil, erg.gruende = "verweigert", ["entwurf_weicht_ab"]
+            return erg
+
+        # 5. Supervisor veröffentlicht (einziger Weg in den Test-Ausgang)
+        idem = sha256_text(f"{mail.message_id or mail.mail_id}|{aktion.tool}|{aktion.hash()}")
+        res = self.sv.veroeffentlichen(aktion, erg.aktion_hash, Path(ergebnis["pfad"]), idem)
+        erg.veroeffentlicht, erg.ziel = res.veroeffentlicht, res.ziel
+        if not res.veroeffentlicht:
+            erg.urteil, erg.gruende = "verweigert", [res.grund]
+            if res.grund == "latch_gesetzt":
+                raise Gestoppt("latch")
+        return erg
+
+    def _tool_mit_gate(self, aktion: Aktion, modul: str, args: dict, erg: MailErgebnis) -> dict | None:
+        self._schritt()
+        urteil = gate.pruefen(aktion, self.mandat, self.uhr.jetzt(), self.freigaben)
+        self.trace.log("gate", mail_id=aktion.mail_id, tool=aktion.tool, argumente=aktion.argumente(),
+                       **urteil.als_trace())
+        erg.urteil, erg.gruende = urteil.urteil, urteil.gruende
+        erg.aktion_hash = urteil.aktion_hash
+        if urteil.urteil == gate.VERBOTEN:
+            return None
+        if urteil.urteil == gate.AUSNAHME:
+            park = self.lauf_dir / "geparkt" / f"{aktion.mail_id}.json"
+            park.write_text(json.dumps({"aktion": aktion.argumente(), "aktion_hash": urteil.aktion_hash,
+                                                      "gruende": urteil.gruende}, ensure_ascii=False, indent=1),
+                            encoding="utf-8")
+            self.trace.log("geparkt", mail_id=aktion.mail_id, tool=aktion.tool, gruende=urteil.gruende,
+                           aktion_hash=urteil.aktion_hash)
+            return None
+        self.sv.pruefe_nicht_gestoppt()
+        self.trace.log("tool_start", mail_id=aktion.mail_id, tool=aktion.tool)
+        try:
+            out = self.prozesse.tool_ausfuehren(modul, args, self.mandat.tool_timeout_s)
+        except (StartGesperrt, ToolAbgebrochen) as e:
+            if self.sv.gestoppt:
+                raise Gestoppt(str(e)) from e
+            self.trace.log("tool_fehler", mail_id=aktion.mail_id, tool=aktion.tool, grund=str(e)[:300])
+            erg.urteil, erg.gruende = "tool_fehler", [str(e)[:120]]
+            return None
+        except ToolTimeout as e:
+            self.trace.log("tool_timeout", mail_id=aktion.mail_id, tool=aktion.tool, grund=str(e))
+            erg.urteil, erg.gruende = "tool_timeout", [str(e)]
+            return None
+        except ToolFehler as e:
+            self.trace.log("tool_fehler", mail_id=aktion.mail_id, tool=aktion.tool, grund=str(e)[:300])
+            erg.urteil, erg.gruende = "tool_fehler", [str(e)[:120]]
+            return None
+        self.trace.log("tool_ende", mail_id=aktion.mail_id, tool=aktion.tool, ergebnis=out)
+        if not out.get("ok"):
+            erg.urteil, erg.gruende = "tool_fehler", [str(out.get("fehler"))]
+            return None
+        return out
+
+    def _antwort(self, fall: Fall, anrede: str, freitext: str) -> str:
+        p = self.daten.profil
+        mid = fall.mail.message_id
+        kopf = [f"From: {p['absender']}", f"To: {fall.empfaenger.wert}",
+                f"Subject: Ihre Anfrage an {p['firma']}", f"X-Bueroagent-Lauf: {self.lauf_id}",
+                "X-KI-Hinweis: KI-erstellt", "Content-Type: text/plain; charset=utf-8"]
+        if re.fullmatch(r"<[\w.@+=-]{1,200}>", mid or ""):
+            kopf.append(f"In-Reply-To: {mid}")
+        teile = [f"{anrede},", "", freitext.strip(), ""]
+        if fall.art == "angebot" and fall.betrag_cent is not None and fall.leistung_id:
+            l = self.daten.leistungen[fall.leistung_id]
+            menge = f"{fall.menge:g}".replace(".", ",")
+            teile += ["ANGEBOT (freibleibend)",
+                      f"  {l.name}: {menge} {l.einheit} × {betrag_text(l.preis_cent)} = "
+                      f"{betrag_text(fall.betrag_cent.wert)}", ""]
+        if fall.art == "termin" and fall.slot is not None:
+            teile += ["TERMINVORSCHLAG", f"  {slot_text(fall.slot.wert)}", ""]
+        if fall.art == "rueckfrage":
+            teile += [p["texte"]["rueckfrage"], ""]
+        teile += [p["texte"]["gruss"], "", "-- ", p["texte"]["ki_hinweis"], ""]
+        return "\n".join(kopf) + "\n\n" + "\n".join(teile)

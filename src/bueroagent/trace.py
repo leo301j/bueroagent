@@ -1,0 +1,142 @@
+"""Trace: JSONL mit Hash-Kette, Anker und ``verify``.
+
+Jede Zeile ist kanonisches JSON (sortierte Schlüssel, keine Leerzeichen, UTF-8).
+``hash = sha256(kanonisch(ereignis ohne "hash"))``; ``prev_hash`` der ersten Zeile = 64 Nullen.
+``verify`` meldet ``VERIFIED`` oder die erste manipulierte Zeile. Mit Anker (finaler Hash + Ereigniszahl,
+außerhalb des Logs abgelegt) erkennt es auch gekürzte Logs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import threading
+import uuid
+from pathlib import Path
+
+from .uhr import Uhr
+
+GENESIS = "0" * 64
+
+
+def kanonisch(obj: object) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def sha256_datei(pfad: Path) -> str:
+    return hashlib.sha256(Path(pfad).read_bytes()).hexdigest()
+
+
+def zeilen_hash(ereignis: dict) -> str:
+    ohne = {k: v for k, v in ereignis.items() if k != "hash"}
+    return sha256_text(kanonisch(ohne))
+
+
+class Trace:
+    """Thread-sicherer Schreiber. ``log`` vergibt ``seq`` und verkettet unter einer Sperre."""
+
+    def __init__(self, pfad: Path, trace_id: str, modus: str, uhr: Uhr) -> None:
+        self.pfad = Path(pfad)
+        self.trace_id = trace_id
+        self.modus = modus
+        self.uhr = uhr
+        self.mandat_kurz = ""
+        self._sperre = threading.Lock()
+        self._seq = 0
+        self._prev = GENESIS
+        self.ereignisse: list[dict] = []
+        self.pfad.parent.mkdir(parents=True, exist_ok=True)
+        if self.pfad.exists() and self.pfad.stat().st_size > 0:
+            raise FileExistsError(f"Trace existiert schon: {self.pfad} (ein Lauf wird nie fortgesetzt)")
+        self._datei = open(self.pfad, "a", encoding="utf-8")
+
+    def log(self, art: str, **felder: object) -> dict:
+        with self._sperre:
+            self._seq += 1
+            ereignis = {
+                "seq": self._seq,
+                "trace_id": self.trace_id,
+                "span_id": felder.pop("span_id", None) or uuid.uuid4().hex[:12],
+                "zeit": self.uhr.jetzt().isoformat(),
+                "art": art,
+                "modus": self.modus,
+                "mandat": self.mandat_kurz,
+                "prev_hash": self._prev,
+            }
+            for k, v in felder.items():
+                if k in ereignis:
+                    raise ValueError(f"reserviertes Feld: {k}")
+                ereignis[k] = v
+            ereignis["hash"] = zeilen_hash(ereignis)
+            self._datei.write(kanonisch(ereignis) + "\n")
+            self._datei.flush()
+            os.fsync(self._datei.fileno())
+            self._prev = ereignis["hash"]
+            self.ereignisse.append(ereignis)
+            return ereignis
+
+    @property
+    def letzter_hash(self) -> str:
+        return self._prev
+
+    def anker_schreiben(self, pfad: Path) -> None:
+        with self._sperre:
+            Path(pfad).write_text(f"hash={self._prev}\nereignisse={self._seq}\n", encoding="utf-8")
+
+    def schliessen(self) -> None:
+        with self._sperre:
+            if not self._datei.closed:
+                self._datei.close()
+
+
+def anker_lesen(pfad: Path) -> tuple[str, int]:
+    werte = {}
+    for zeile in Path(pfad).read_text(encoding="utf-8").splitlines():
+        if "=" in zeile:
+            k, v = zeile.split("=", 1)
+            werte[k.strip()] = v.strip()
+    return werte["hash"], int(werte["ereignisse"])
+
+
+def verify(pfad: Path, anker: Path | None = None) -> tuple[bool, str]:
+    """Prüft die Kette. Rückgabe (ok, Meldung). Meldung bei Erfolg beginnt mit ``VERIFIED``."""
+    roh = Path(pfad).read_bytes()
+    if not roh:
+        return False, "LEER: keine Ereignisse"
+    if not roh.endswith(b"\n"):
+        return False, "MANIPULIERT: unvollständige Schlusszeile (kein Zeilenende)"
+    zeilen = roh.decode("utf-8").split("\n")[:-1]
+    prev = GENESIS
+    for nr, zeile in enumerate(zeilen, start=1):
+        try:
+            e = json.loads(zeile)
+        except json.JSONDecodeError:
+            return False, f"MANIPULIERT: Zeile {nr} ist kein gültiges JSON"
+        if not isinstance(e, dict):
+            return False, f"MANIPULIERT: Zeile {nr} ist kein Objekt"
+        if kanonisch(e) != zeile:
+            return False, f"MANIPULIERT: Zeile {nr} ist nicht kanonisch (umformatiert)"
+        if e.get("seq") != nr:
+            return False, f"MANIPULIERT: Zeile {nr} hat seq={e.get('seq')} (Lücke, Einschub oder Umstellung)"
+        if e.get("prev_hash") != prev:
+            return False, f"MANIPULIERT: Zeile {nr} prev_hash passt nicht zur Vorzeile"
+        if zeilen_hash(e) != e.get("hash"):
+            return False, f"MANIPULIERT: Zeile {nr} Inhalt passt nicht zum Hash"
+        prev = e["hash"]
+    if anker is not None:
+        a_hash, a_zahl = anker_lesen(anker)
+        if a_zahl != len(zeilen):
+            return False, f"MANIPULIERT: Anker erwartet {a_zahl} Ereignisse, Log hat {len(zeilen)} (gekürzt/verlängert)"
+        if a_hash != prev:
+            return False, "MANIPULIERT: finaler Hash weicht vom Anker ab"
+        return True, f"VERIFIED ({len(zeilen)} Ereignisse, Anker stimmt)"
+    return True, f"VERIFIED ({len(zeilen)} Ereignisse, ohne Anker: Kürzung am Ende nicht prüfbar)"
+
+
+def lesen(pfad: Path) -> list[dict]:
+    return [json.loads(z) for z in Path(pfad).read_text(encoding="utf-8").splitlines() if z.strip()]

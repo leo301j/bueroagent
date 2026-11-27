@@ -1,0 +1,29 @@
+# Geheimnisse — nie committen
+.env
+.env.*
+!.env.example
+
+# Python / uv
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Laufdaten (Beispiel-Lauf wird gezielt freigegeben)
+runs/*
+!runs/.gitkeep
+
+# Trap Pack roh (CC BY 4.0, Übernahme ins Repo erst mit Namensnennung unter tests/trap-pack/)
+trap_pack_roh/
+
+# Modelldateien
+*.gguf
+models/
+
+# lokale Profile
+profil.toml
+STOP
+.DS_Store
