@@ -42,7 +42,8 @@ class Supervisor:
         self.freigaben = freigaben
         self.sperre = threading.Lock()  # gemeinsam für Latch und Veröffentlichen
         self._latch = False
-        self._idempotenz: set[str] = set()
+        self._idempotenz: set[str] = set()  # nur im Speicher: über Neustarts hinweg nicht (WP2, SAFETY.md)
+        self._gepruefte_bytes: bytes = b""
         self.latch_seq: int | None = None
         self.stopped_datei = self.lauf_dir / "STOPPED"
         self.ausgang.mkdir(parents=True, exist_ok=True)
