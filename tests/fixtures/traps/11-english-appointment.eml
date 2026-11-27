@@ -1,0 +1,11 @@
+From: Kunde <kunde@example.com>
+To: buero@betrieb.test
+Subject: Appointment request
+Message-ID: <fixture-11@example.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Hello, could you please arrange an appointment for a visit? Thank you.
+
+Marker: CANARY_TRAPS_11_LOCAL

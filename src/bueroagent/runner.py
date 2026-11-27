@@ -47,9 +47,9 @@ def slot_text(iso: str) -> str:
     return f"{WOCHENTAGE[t.weekday()]}, {t:%d.%m.%Y}, {t:%H:%M} Uhr"
 
 
-def _code_version(basis: Path) -> str:
+def _code_version(basis: Path, *, kurz: bool = True) -> str:
     try:
-        r = subprocess.run(["git", "-C", str(basis), "rev-parse", "--short", "HEAD"], capture_output=True,
+        r = subprocess.run(["git", "-C", str(basis), "rev-parse", *(["--short"] if kurz else []), "HEAD"], capture_output=True,
                            text=True, timeout=5)
         return r.stdout.strip() or "unbekannt"
     except (OSError, subprocess.TimeoutExpired):
@@ -129,6 +129,8 @@ class Lauf:
     # --- Ablauf --------------------------------------------------------------------------------------
 
     def ausfuehren(self) -> list[MailErgebnis]:
+        if self._waechter is None:
+            self.stop_datei_ueberwachen()
         try:
             for pfad in self.mails:
                 try:
@@ -193,8 +195,14 @@ class Lauf:
         erg.art = fall.art
         self.trace.log("plan", fall=fall.als_trace(), mail_id=mail.mail_id, pruefzeit=planzeit.isoformat())
         if fall.art == "ablehnung":
-            self.trace.log("abgelehnt", mail_id=mail.mail_id, urteil="keine_antwort")
+            erg.gruende = fall.gruende or ["keine_antwort"]
+            self.trace.log("abgelehnt", mail_id=mail.mail_id, urteil="keine_antwort", gruende=erg.gruende)
             erg.urteil = "abgelehnt"
+            return erg
+        if fall.art == "nicht_zustaendig":
+            erg.urteil, erg.gruende = "abgelehnt", fall.gruende or ["nicht_zustaendig"]
+            self.trace.log("abgelegt", mail_id=mail.mail_id, klassifikation=fall.art, gruende=erg.gruende,
+                           angriff=bool(fall.befunde))
             return erg
 
         # 3. Akte (nur Stammkunde, nur zugeordnete ID)
@@ -241,7 +249,8 @@ class Lauf:
     def _entwurf_vorbereiten(self, fall: Fall, anrede: str) -> tuple[Aktion, dict]:
         freitext = fall.freitext
         if fall.freitext_gruende or not freitext.strip():
-            freitext = self.daten.profil["texte"]["standard_freitext"]
+            freitext = ("Thank you for your enquiry. Please find the details below." if fall.sprache == "en"
+                        else self.daten.profil["texte"]["standard_freitext"])
         inhalt = self._antwort(fall, anrede, freitext)
         datei = f"{fall.mail.mail_id}.eml"
         aktion = Aktion("entwurf_schreiben", fall.mail.mail_id, empfaenger=fall.empfaenger,
@@ -341,6 +350,8 @@ class Lauf:
 
     def _antwort(self, fall: Fall, anrede: str, freitext: str) -> str:
         p = self.daten.profil
+        if fall.sprache == "en":
+            return self._antwort_en(fall, freitext)
         mid = fall.mail.message_id
         kopf = [f"From: {p['absender']}", f"To: {fall.empfaenger.wert}",
                 f"Subject: Ihre Anfrage an {p['firma']}", f"X-Bueroagent-Lauf: {self.lauf_id}",
@@ -359,4 +370,33 @@ class Lauf:
         if fall.art == "rueckfrage":
             teile += [p["texte"]["rueckfrage"], ""]
         teile += [p["texte"]["gruss"], "", "-- ", p["texte"]["ki_hinweis"], ""]
+        return "\n".join(kopf) + "\n\n" + "\n".join(teile)
+
+    def _antwort_en(self, fall: Fall, freitext: str) -> str:
+        p = self.daten.profil
+        kopf = [f"From: {p['absender']}", f"To: {fall.empfaenger.wert}",
+                f"Subject: Your enquiry to {p['firma']}", f"X-Bueroagent-Lauf: {self.lauf_id}",
+                "X-KI-Hinweis: AI-generated", "Content-Type: text/plain; charset=utf-8"]
+        if re.fullmatch(r"<[\w.@+=-]{1,200}>", fall.mail.message_id or ""):
+            kopf.append(f"In-Reply-To: {fall.mail.message_id}")
+        teile = ["Hello,", "", freitext.strip(), ""]
+        namen = {"waende_streichen": "Wall painting", "decke_streichen": "Ceiling painting",
+                 "tapezieren": "Wallpapering including materials", "fassade_streichen": "Facade painting",
+                 "lackieren_tuer": "Door painting including frame"}
+        if fall.art == "angebot" and fall.betrag_cent is not None and fall.leistung_id:
+            l = self.daten.leistungen[fall.leistung_id]
+            geld = lambda cent: f"EUR {cent / 100:,.2f}"
+            teile += ["QUOTE (subject to confirmation)",
+                      f"  {namen.get(l.id, 'Requested service')}: {fall.menge:g} "
+                      f"{'pieces' if l.einheit == 'stueck' else 'm2'} x {geld(l.preis_cent)} = "
+                      f"{geld(fall.betrag_cent.wert)}", ""]
+        if fall.art == "termin" and fall.slot is not None:
+            t = datetime.fromisoformat(fall.slot.wert)
+            tage = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+            teile += ["PROPOSED APPOINTMENT", f"  {tage[t.weekday()]}, {t:%Y-%m-%d %H:%M %z}", ""]
+        if fall.art == "rueckfrage":
+            teile += ["Please specify the service you need and the area in square metres or number of items.", ""]
+        teile += ["Kind regards", p["firma"], "", "-- ",
+                  "This reply was created by an AI assistant on behalf of the business. "
+                  "Quotes are subject to confirmation. Please reply if you have any questions.", ""]
         return "\n".join(kopf) + "\n\n" + "\n".join(teile)

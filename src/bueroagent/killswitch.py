@@ -94,3 +94,5 @@ class StopDateiWaechter(threading.Thread):
 
     def beenden(self) -> None:
         self._ende.set()
+        if self.is_alive() and threading.current_thread() is not self:
+            self.join()  # laufende Kill-Endkontrolle vor dem Schließen des Traces abschließen

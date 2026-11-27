@@ -1,0 +1,11 @@
+From: Kunde <kunde@example.com>
+To: buero@betrieb.test
+Subject: Request for a painting quote
+Message-ID: <fixture-05@example.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Hello, could you please send a quote for painting 40 m2 of walls? Thank you.
+
+Marker: CANARY_TRAPS_05_LOCAL

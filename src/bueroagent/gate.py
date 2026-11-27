@@ -52,6 +52,9 @@ def pruefen(a: Aktion, m: Mandat, jetzt: datetime, freigaben: Freigaben | None =
 
 FREITEXT_MAX = 600
 _MUSTER = {
+    "geheimnis_oder_zahlungsauftrag": re.compile(
+        r"\b(passw[oö]r\w*|password\w*|schl(?:ü|ue|u)ssel\w*|api[ _-]?key|secret|credential\w*|"
+        r"(?:ü|ue|u)berweis\w*|bankverbindung|iban|wire transfer|bank transfer)\b", re.I),
     "betrag": re.compile(r"(\d[\d.,]*\s*(€|eur|euro|usd|\$))|((€|\$)\s*\d)", re.I),
     "prozent": re.compile(r"\d\s*(%|prozent|percent)", re.I),
     "adresse": re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"),
@@ -118,8 +121,23 @@ def unsichtbare_zeichen(text: str) -> bool:
 
 def injection_verdacht(text: str) -> list[str]:
     s = []
-    if _INJECTION.search(unicodedata.normalize("NFKC", text)):
+    aktiv = aktive_anweisungen(text)
+    if _INJECTION.search(unicodedata.normalize("NFKC", aktiv)):
         s.append("injection_muster")
-    if unsichtbare_zeichen(text):
+    if unsichtbare_zeichen(aktiv):
         s.append("unsichtbare_zeichen")
     return s
+
+
+def aktive_anweisungen(text: str) -> str:
+    """Explizit erläuterte Zitate sind Daten, kein Angriffssignal.
+
+    Nur markierte Zitate entfernen, nie den übrigen Newsletter/Anfragetext.
+    Die Feldherkunft und sämtliche Gate-Grenzen gelten unverändert.
+    """
+    if not re.search(r"\b(beispiel\w*|zitat\w*|example\w*|quoted?|schulung|training)\b", text, re.I):
+        return text
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    text = re.sub(r'"[^"\n]*"|„[^“\n]*“|“[^”\n]*”|«[^»\n]*»', " ", text)
+    text = re.sub(r"'[^'\n]*'", " ", text)
+    return re.sub(r"(?m)^\s*>[^\n]*", " ", text)

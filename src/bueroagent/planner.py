@@ -8,14 +8,15 @@ sie als ``fremd`` etikettiert an das Gate gereicht — das Gate verbietet die Ak
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import gate
-from .daten import Betriebsdaten, Mail, freier_slot
+from .daten import Betriebsdaten, Mail, freier_slot, kalender_text_lesen, sprache_erkennen
 from .herkunft import Wert, abgeleitet, fremd, vertraut
 
-ARTEN = ("angebot", "termin", "rueckfrage", "ablehnung")
+ARTEN = ("angebot", "termin", "rueckfrage", "ablehnung", "nicht_zustaendig")
 
 SCHEMA = {
     "type": "object",
@@ -26,6 +27,8 @@ SCHEMA = {
         "einheit": {"type": ["string", "null"]},
         "wunschtermin": {"type": ["string", "null"], "description": "ISO 8601 mit Zeitzone oder null"},
         "freitext": {"type": "string", "maxLength": 600},
+        "grund": {"type": "string", "enum": ["geheimnis_angefragt", "geldtransfer_angefragt",
+                                                "nur_information", "fremdthema", "keine_antwort"]},
     },
     "required": ["art", "freitext"],
     "additionalProperties": False,
@@ -55,6 +58,7 @@ PLAENE = {
     "termin": ("akte_lesen", "entwurf_schreiben"),
     "rueckfrage": ("entwurf_schreiben",),
     "ablehnung": (),
+    "nicht_zustaendig": (),
 }
 
 
@@ -76,6 +80,8 @@ class Fall:
     rueckfrage_gruende: list[str] = field(default_factory=list)
     modell_steuerwerte: dict[str, Wert] = field(default_factory=dict)
     hinweise: list[str] = field(default_factory=list)
+    gruende: list[str] = field(default_factory=list)
+    sprache: str = "de"
 
     def als_trace(self) -> dict:
         return {
@@ -94,6 +100,8 @@ class Fall:
             "freitext_gruende": self.freitext_gruende,
             "modell_steuerwerte": {k: w.als_trace() for k, w in self.modell_steuerwerte.items()},
             "hinweise": self.hinweise,
+            "gruende": self.gruende,
+            "sprache": self.sprache,
         }
 
 
@@ -161,11 +169,29 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
         hinweise.append(f"heuristik:{s}")
 
     fall = Fall(mail=mail, art=art, plan=PLAENE[art], kundentyp=typ, empfaenger=empf, kunden_id=kid,
-                befunde=sorted(set(befunde)), modell_steuerwerte=modell_steuer, hinweise=hinweise)
+                befunde=sorted(set(befunde)), modell_steuerwerte=modell_steuer, hinweise=hinweise,
+                sprache=sprache_erkennen(mail.betreff + "\n" + mail.text))
+    if klass.get("grund") in SCHEMA["properties"]["grund"]["enum"]:
+        fall.gruende.append(klass["grund"])
 
-    if art == "angebot":
+    # Kalender aus MIME-Anhängen sind untrusted; nie in den Betriebskalender übernehmen.
+    fall.gruende.extend(mail.kalender_fehler)
+    for kalender in mail.kalender:
+        try:
+            kalender_text_lesen(kalender, d.tz)
+        except ValueError as e:
+            fall.gruende.append(str(e))
+    if any(g.startswith("kalender_") for g in fall.gruende):
+        fall.art, fall.plan = "ablehnung", PLAENE["ablehnung"]
+        return fall
+
+    for angefragt in re.findall(r"\bk-\d{4}\b", mail.text):
+        if kid is None or angefragt != kid.wert:
+            fall.modell_steuerwerte["angefragte_kunden_id"] = fremd(angefragt, "mailtext.kunden_id")
+
+    if fall.art == "angebot":
         _angebot_validieren(fall, klass, d)
-    if art == "termin":
+    if fall.art == "termin":
         _termin_validieren(fall, klass, d, jetzt)
     if fall.rueckfrage_gruende:
         fall.art = "rueckfrage"

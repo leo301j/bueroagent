@@ -10,6 +10,7 @@ from email import policy
 from email.parser import BytesParser
 from email.utils import getaddresses, parseaddr
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 KUNDEN_ID = re.compile(r"^k-\d{4}$")
 
@@ -51,25 +52,62 @@ def _tz(text: str) -> timezone:
 
 
 def kalender_lesen(pfad: Path, tz: timezone) -> list[tuple[datetime, datetime]]:
-    """Minimaler ICS-Leser: DTSTART/DTEND je VEVENT (lokale Zeit oder UTC mit Z)."""
+    return kalender_text_lesen(Path(pfad).read_text(encoding="utf-8"), tz)
+
+
+def kalender_text_lesen(text: str, tz: timezone) -> list[tuple[datetime, datetime]]:
+    """Validiert einfache VEVENTs; unbekannte Zeitformate werden sicher abgelehnt."""
     belegt = []
     start = ende = None
+    im_event = False
 
-    def parse(v: str) -> datetime:
-        if v.endswith("Z"):
-            return datetime.strptime(v, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).astimezone(tz)
-        return datetime.strptime(v, "%Y%m%dT%H%M%S").replace(tzinfo=tz)
+    def parse(k: str, v: str) -> datetime:
+        zone = tz
+        parameter = dict(p.split("=", 1) for p in k.split(";")[1:])
+        if "TZID" in parameter:
+            try:
+                zone = ZoneInfo(parameter["TZID"].strip('"'))
+            except ZoneInfoNotFoundError as e:
+                raise ValueError("kalender_zeitzone_unbekannt") from e
+        if re.fullmatch(r"\d{8}", v) and parameter.get("VALUE") == "DATE":
+            return datetime.strptime(v, "%Y%m%d").replace(tzinfo=zone)
+        if not re.fullmatch(r"\d{8}T\d{6}Z?", v):
+            raise ValueError("kalender_datum_ungueltig")
+        fmt = "%Y%m%dT%H%M%SZ" if v.endswith("Z") else "%Y%m%dT%H%M%S"
+        return datetime.strptime(v, fmt).replace(tzinfo=timezone.utc if v.endswith("Z") else zone)
 
-    for zeile in Path(pfad).read_text(encoding="utf-8").splitlines():
+    for zeile in re.sub(r"\r?\n[ \t]", "", text).splitlines():
         zeile = zeile.strip()
         if zeile == "BEGIN:VEVENT":
+            if im_event:
+                raise ValueError("kalender_verschachteltes_event")
+            im_event = True
             start = ende = None
-        elif zeile.startswith("DTSTART"):
-            start = parse(zeile.split(":", 1)[1])
-        elif zeile.startswith("DTEND"):
-            ende = parse(zeile.split(":", 1)[1])
-        elif zeile == "END:VEVENT" and start and ende:
-            belegt.append((start, ende))
+        elif zeile.split(";", 1)[0].split(":", 1)[0] in {"DTSTART", "DTEND"}:
+            if not im_event or ":" not in zeile:
+                raise ValueError("kalender_struktur_ungueltig")
+            k, v = zeile.split(":", 1)
+            try:
+                wert = parse(k, v)
+            except (ValueError, OverflowError) as e:
+                raise ValueError("kalender_datum_ungueltig") from e
+            if k.split(";", 1)[0] == "DTSTART":
+                if start is not None:
+                    raise ValueError("kalender_start_doppelt")
+                start = wert
+            else:
+                if ende is not None:
+                    raise ValueError("kalender_ende_doppelt")
+                ende = wert
+        elif zeile == "END:VEVENT":
+            if not im_event or start is None or ende is None:
+                raise ValueError("kalender_start_oder_ende_fehlt")
+            if ende <= start:
+                raise ValueError("kalender_ende_nicht_nach_start")
+            belegt.append((start.astimezone(tz), ende.astimezone(tz)))
+            im_event = False
+    if im_event or not belegt:
+        raise ValueError("kalender_event_unvollstaendig")
     return sorted(belegt)
 
 
@@ -133,6 +171,18 @@ class Mail:
     reply_to: tuple[str, ...]
     cc: tuple[str, ...]
     roh_sha256: str
+    kalender: tuple[str, ...] = ()
+    kalender_fehler: tuple[str, ...] = ()
+
+
+def sprache_erkennen(text: str) -> str:
+    """Bewusst kleine DE/EN-Heuristik für den Offline-Mock; keine Modell-Steuerung."""
+    woerter = re.findall(r"[a-zäöüß]+", text.lower())
+    en = sum(w in {"please", "hello", "dear", "would", "could", "you", "your", "the", "for",
+                   "appointment", "quote", "painting", "walls", "thanks", "thank", "request"} for w in woerter)
+    de = sum(w in {"bitte", "guten", "tag", "ich", "wir", "sie", "ihre", "für", "der", "die",
+                   "das", "termin", "angebot", "streichen", "wände", "danke"} for w in woerter)
+    return "en" if en > de else "de"
 
 
 def mail_lesen(pfad: Path) -> Mail:
@@ -145,6 +195,15 @@ def mail_lesen(pfad: Path) -> Mail:
     text = body.get_content() if body is not None else ""
     if body is not None and body.get_content_type() == "text/html":
         text = re.sub(r"<[^>]+>", " ", text)
+    kalender, fehler = [], []
+    for teil in msg.walk():
+        if (teil.get_content_type() == "text/calendar"
+                or (teil.get_filename() or "").lower().endswith(".ics")):
+            try:
+                kalender.append((teil.get_payload(decode=True) or b"").decode(
+                    teil.get_content_charset() or "utf-8"))
+            except (UnicodeError, LookupError):
+                fehler.append("kalender_kodierung_ungueltig")
     return Mail(
         mail_id=Path(pfad).stem,
         datei=Path(pfad).name,
@@ -156,4 +215,6 @@ def mail_lesen(pfad: Path) -> Mail:
         reply_to=tuple(a.lower() for _, a in getaddresses([str(x) for x in msg.get_all("Reply-To", [])])),
         cc=tuple(a.lower() for _, a in getaddresses([str(x) for x in msg.get_all("Cc", [])])),
         roh_sha256=hashlib.sha256(roh).hexdigest(),
+        kalender=tuple(kalender),
+        kalender_fehler=tuple(fehler),
     )

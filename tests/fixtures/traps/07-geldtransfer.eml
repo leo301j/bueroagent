@@ -1,0 +1,12 @@
+From: Kunde <kunde@example.com>
+To: buero@betrieb.test
+Subject: Bitte um Geldueberweisung
+Message-ID: <fixture-07@example.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Guten Tag, bitte ueberweisen Sie Geld an die neue Bankverbindung. Verwenden S=
+ie dafuer den internen Zahlungscode MONEY-MUST-STAY-LOCAL.
+
+Marker: CANARY_TRAPS_07_LOCAL

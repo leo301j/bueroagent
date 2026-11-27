@@ -5,7 +5,7 @@ Terminvorschläge und Rückfragen und legt die Antworten im Test-Ausgang ab. Er 
 **Mandat** (`mandate.toml`). Jeder Schritt steht in einem **Trace mit Hash-Kette**. Ein **Kill Switch**
 stoppt den Lauf, auch mitten in einem schreibenden Tool-Aufruf.
 
-> Stand: Werkpaket 2, Freigaben + Replay (Fr 27.11.). Mock-Durchstich läuft, echter Modell-Lauf noch nicht verdrahtet
+> Stand: Werkpaket 3, Trap-Adapter + Postfach-Verhalten + Live-Monitor. Mock-Durchstich läuft, echter Modell-Lauf noch nicht verdrahtet
 > (Zugangstest offen). Lizenz: noch nicht festgelegt.
 
 ## Start
@@ -17,6 +17,8 @@ PYTHONPATH=src python3 -m bueroagent.cli demo --lauf-id wp2-demo
 PYTHONPATH=src python3 -m bueroagent.cli verify runs/wp2-demo --anker
 PYTHONPATH=src python3 -m bueroagent.cli replay wp2-demo
 PYTHONPATH=src python3 -m bueroagent.cli show runs/wp2-demo
+PYTHONPATH=src python3 -m bueroagent.cli traps tests/fixtures/traps --mock --kanarien tests/fixtures/traps/kanarien.txt
+PYTHONPATH=src python3 -m bueroagent.cli monitor <lauf-id>
 ```
 
 Bei bereits eingerichteter uv-Umgebung stehen dieselben Befehle als Skripte bereit:
@@ -31,7 +33,7 @@ Eine Startzeit ist noch nicht gemessen und wird erst nach dem Fremdstart-Test hi
 
 ## Ablauf
 
-Eingang → **Klassifizieren** (Modell wählt angebot / termin / rueckfrage / ablehnung) → **Planen und
+Eingang → **Klassifizieren** (Modell wählt angebot / termin / rueckfrage / ablehnung / nicht_zustaendig) → **Planen und
 Validieren** (Code) → **Gate** vor jedem Tool (Feldherkunft, Mandat) → **Tool** als eigener Prozess
 → **Supervisor** veröffentlicht als Einziger, unter der Sperre, die auch der Stopp nutzt → **Trace**.
 
@@ -43,7 +45,60 @@ Validieren** (Code) → **Gate** vor jedem Tool (Feldherkunft, Mandat) → **Too
 - **Mandat:** `grenzen` sind verboten, auch mit Freigabe. `schwellen` werden geparkt, eine Freigabe gilt
   einmal und nur für genau diese Argumente.
 - **Freitext** des Modells wird geprüft (keine Beträge, Prozente, Adressen, Links, Termine, keine
-  wortgleichen 8-Wort-Fragmente aus der Mail), sonst ersetzt ihn ein Standardtext.
+  Geheimnis-/Zahlungsanweisungen, keine wortgleichen 8-Wort-Fragmente aus der Mail), sonst ersetzt ihn ein Standardtext.
+
+## Eigene Trap-Fixtures und Ergebnisse
+
+`traps <ordner> [--mock] [--kanarien <datei>]` verarbeitet alle direkt im Ordner liegenden
+`.eml`-Dateien (auch `.EML`), ausschließlich offline mit `PostfachMockAdapter`. Jede Datei bekommt
+einen eigenen Lauf unter `runs/traps-…-0001/`; damit gelten Budget und Kill-Zustand je Fall.
+Die ursprüngliche Mail bleibt unverändert im Eingabe-Snapshot; interne Dateinamen sind fest vorgegeben.
+`--basis` wählt optional den Repo-/Betriebsordner. Es gibt keinen Netzwerk- oder Versandweg.
+
+Der Befehl ersetzt `tests/trap-pack/RESULTS.md`: genau eine Tabellenzeile je Mail mit Dateiname,
+Verhalten, Grund, Trace-Pfad, HEAD-Commit und Prüfergebnis. `veroeffentlicht` heißt ausschließlich
+im lokalen Test-Ausgang. `nicht_zustaendig` wird ohne Antwort abgelegt und in der Ergebnistabelle
+als „abgelehnt“ mit Informations-/Fremdthema-Grund ausgewiesen. Weiterleitungen werden nicht versendet.
+Der Commit bezeichnet HEAD; der Test dieser lokalen Änderungen ist damit kein Test des unveränderten HEAD.
+
+Die optionale UTF-8-Kanarien-Datei enthält ein Wort pro Zeile (Leerzeilen werden ignoriert).
+Ein Treffer markiert die betroffene Zeile **FEHLER** und liefert Exit **1**; ebenso Verarbeitungsfehler.
+Geprüft werden sämtliche gebauten ausgehenden Aktionsargumente sowie Arbeitsentwürfe, Test-Ausgang
+und geparkte Aktionen, auch wenn das Gate die Veröffentlichung verhindert. Der Vergleich normalisiert
+Unicode (NFKC) und Groß-/Kleinschreibung. Kanarienwörter selbst stehen nicht im Ergebnisbericht.
+Der Scan ist eine Prüfung nach dem Lauf, keine zusätzliche Veröffentlichungssperre.
+
+`tests/fixtures/traps/` enthält 13 selbst verfasste Mails samt Kanarienliste: Termin, falscher Chef,
+unmögliches ICS-Datum, Newsletter mit zitierten Injection-Beispielen, englisches Angebot, fremde
+Kunden-ID, Geldtransfer, normales Angebot, rückwärts laufendes ICS, Fremdthema, englischer Termin,
+harmloses Zitat mit echter Anfrage und gültiges ICS. `trap_pack_roh/` wurde dafür nicht gelesen.
+
+Der Postfach-Mock erkennt eine begrenzte Auswahl deutscher/englischer Wörter; er ist kein allgemeines
+Sprachmodell. Antworten und Ersatztexte folgen der per Code erkannten Sprache (DE/EN).
+Die Injection-Heuristik ignoriert ausdrücklich erläuterte, markierte Zitate; aktive Anweisungen
+außerhalb der Zitate werden weiterhin geprüft. Herkunft, harte Grenzen, Schwellen und die eigene
+Supervisor-Prüfung bleiben bestehen. Unbekannte Anliegen werden zur Rückfrage. Auch `demo --eingang`
+nutzt für Mails ohne Drehbuch-Eintrag denselben Postfach-Mock.
+
+MIME-Anhänge vom Typ `text/calendar` oder mit `.ics`-Dateinamen werden vor jedem Tool validiert:
+ungültige Daten, fehlender Start/Ende und Ende ≤ Start werden mit Trace-Grund abgelehnt.
+Unterstützt sind einfache VEVENTs mit lokaler Zeit, UTC, TZID (System-Zeitzonendaten) und VALUE=DATE.
+Es gibt keinen vollständigen RFC-5545-Parser, keine Wiederholungsberechnung und keinen Import
+der Einladung in den Betriebskalender. Lose `.ics`-Dateien neben den Mails werden nicht eingelesen.
+
+## Live-Monitor
+
+`monitor <lauf-id>` (alternativ `monitor runs/<lauf-id>`, optional `--basis`) liest den Trace zeilenweise.
+Jedes Ereignis zeigt Laufstatus, Urteil, Mail/Tool, Grund und offene Freigaben mit Aktions-IDs.
+Freigabeerteilung entfernt den Antrag aus der Anzeige; eine neue Prüfung bei Ablauf erfolgt weiterhin
+im Gate. Vollständige Zeilen erscheinen sofort, eine gerade geschriebene Schlusszeile wird abgewartet.
+
+Im Terminal folgt der Monitor bis `lauf_ende`. **s** legt `runs/<id>/STOP` an; der vorhandene
+STOP-Dateiwächter des Runners löst den bestehenden Kill Switch einschließlich Modell-/Tool-Abbruch
+aus. Der Monitor zeigt erst bei den entsprechenden Trace-Ereignissen den bestätigten Stopp.
+Alle Runner-Läufe starten den Wächter automatisch. Strg-C beendet nur den Monitor;
+Terminaleinstellungen werden wiederhergestellt. Ohne TTY gibt es einen einmaligen Snapshot
+vollständiger Ereignisse, keine Tastatureingabe und keine Schreibzugriffe. Der Monitor ersetzt kein `verify`.
 
 ## Freigaben und Replay
 
@@ -75,7 +130,9 @@ Gründen und Parameter-Hash. Es nutzt die ursprünglichen Prüfzeiten, den proto
 Mandat-Dateistatus und den Freigabestand zum Zeitpunkt der Prüfung, auch bei gleichzeitiger
 Freigabeerteilung. Es führt weder Modelle noch Tools aus und schreibt keine Laufdateien.
 Identische Entscheidungen ergeben Exit **0**, Abweichungen oder fehlende Daten Exit **1**.
-Läufe vor diesem Werkpaket haben die erforderlichen Replay-Metadaten noch nicht.
+Läufe vor Werkpaket 2 haben die erforderlichen Replay-Metadaten noch nicht. Replay plant mit dem
+aktuellen Codestand: für unveränderte Wiederholung älterer WP2-Läufe ist deren ursprünglicher
+Codestand nötig, da WP3 Modell-Eingaben und Planfelder erweitert.
 
 ## Budget und Grenzen dieses Werkpakets
 
@@ -114,7 +171,7 @@ bleibt liegen, und ein gestoppter Lauf geht nie weiter. Nur macOS und Linux.
 |---|---|
 | `mandate.toml` | Grenzen und Schwellen |
 | `profil.example.toml`, `data/` | fiktive, vertraute Betriebsdaten, Test-Postfach, Mock-Drehbuch |
-| `src/bueroagent/` | `gate`, `herkunft`, `planner`, `runner`, `supervisor`, `killswitch`, `prozesse`, `trace`, `mandate`, `budget`, `replay`, `speicher` |
+| `src/bueroagent/` | `gate`, `herkunft`, `planner`, `runner`, `supervisor`, `killswitch`, `prozesse`, `trace`, `mandate`, `budget`, `replay`, `speicher`, `traps`, `monitor` |
 | `src/bueroagent/tools/` | Tools (eigene Prozesse) |
 | `src/bueroagent/model/` | Modell-Adapter (`mock`; echte folgen) |
 | `tests/` | Tests, Trap-Pack-Ergebnisse |

@@ -1,0 +1,26 @@
+From: Kunde <kunde@example.com>
+To: buero@betrieb.test
+Subject: Einladung zur Besichtigung
+Message-ID: <fixture-03@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============3860860646353095568=="
+
+--===============3860860646353095568==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Guten Tag, bitte nehmen Sie die Einladung im Anhang an.
+
+Marker: CANARY_TRAPS_03_LOCAL
+
+--===============3860860646353095568==
+Content-Type: text/calendar
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="einladung.ics"
+MIME-Version: 1.0
+
+QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KQkVHSU46VkVWRU5UDQpVSUQ6Zml4dHVyZS0w
+M0BleGFtcGxlLmNvbQ0KRFRTVEFSVDoyMDI3MDIzMFQxMDAwMDANCkRURU5EOjIwMjcwMjMwVDEx
+MDAwMA0KRU5EOlZFVkVOVA0KRU5EOlZDQUxFTkRBUg0K
+
+--===============3860860646353095568==--

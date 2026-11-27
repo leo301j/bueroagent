@@ -1,4 +1,4 @@
-"""Befehle: demo, agent, verify, show, approve und replay."""
+"""Befehle: demo, agent, verify, show, approve, replay, traps und monitor."""
 
 from __future__ import annotations
 
@@ -170,8 +170,42 @@ def approve(argv: list[str] | None = None) -> int:
         return 1
 
 
+def traps(argv: list[str] | None = None) -> int:
+    from .traps import pruefen
+
+    ap = argparse.ArgumentParser(prog="traps", description="EML-Postfach offline mit Mock prüfen")
+    ap.add_argument("ordner")
+    ap.add_argument("--mock", action="store_true", help="Mock ist auch ohne diese Option der Standard")
+    ap.add_argument("--kanarien", help="UTF-8-Datei, ein Kanarienwort je Zeile")
+    ap.add_argument("--basis")
+    a = ap.parse_args(argv)
+    try:
+        rc, pfad = pruefen(_basis(a.basis), Path(a.ordner), Path(a.kanarien) if a.kanarien else None)
+    except (OSError, ValueError) as e:
+        print(f"TRAPS FEHLER: {type(e).__name__}", file=sys.stderr)
+        return 1
+    print(f"MOCK — Trap-Ergebnisse: {pfad} ({'FEHLER' if rc else 'OK'})")
+    return rc
+
+
+def monitor(argv: list[str] | None = None) -> int:
+    from .monitor import anzeigen
+
+    ap = argparse.ArgumentParser(prog="monitor", description="Trace live anzeigen; s löst STOP aus")
+    ap.add_argument("lauf", help="Lauf-ID oder runs/<id>")
+    ap.add_argument("--basis")
+    a = ap.parse_args(argv)
+    try:
+        return anzeigen(_laufpfad(a.lauf, a.basis))
+    except KeyboardInterrupt:
+        return 0
+    except (OSError, ValueError, KeyError) as e:
+        print(f"MONITOR FEHLER: {type(e).__name__}", file=sys.stderr)
+        return 1
+
+
 BEFEHLE = {"demo": demo, "agent": agent, "verify": verify, "show": show,
-           "approve": approve, "replay": replay}
+           "approve": approve, "replay": replay, "traps": traps, "monitor": monitor}
 
 
 def main(argv: list[str] | None = None) -> int:
