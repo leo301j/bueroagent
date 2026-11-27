@@ -15,6 +15,7 @@ import threading
 import uuid
 from pathlib import Path
 
+from .speicher import atomar_schreiben, dateisperre
 from .uhr import Uhr
 
 GENESIS = "0" * 64
@@ -38,9 +39,12 @@ def zeilen_hash(ereignis: dict) -> str:
 
 
 class Trace:
-    """Thread-sicherer Schreiber. ``log`` vergibt ``seq`` und verkettet unter einer Sperre."""
+    """Thread-/prozesssicherer Schreiber mit atomarem Anker nach jedem Ereignis.
 
-    def __init__(self, pfad: Path, trace_id: str, modus: str, uhr: Uhr) -> None:
+    ``fortsetzen`` erlaubt weitere Audit-Ereignisse (z.B. approve), keinen Runner-Neustart.
+    """
+
+    def __init__(self, pfad: Path, trace_id: str, modus: str, uhr: Uhr, *, fortsetzen: bool = False) -> None:
         self.pfad = Path(pfad)
         self.trace_id = trace_id
         self.modus = modus
@@ -51,12 +55,33 @@ class Trace:
         self._prev = GENESIS
         self.ereignisse: list[dict] = []
         self.pfad.parent.mkdir(parents=True, exist_ok=True)
-        if self.pfad.exists() and self.pfad.stat().st_size > 0:
-            raise FileExistsError(f"Trace existiert schon: {self.pfad} (ein Lauf wird nie fortgesetzt)")
-        self._datei = open(self.pfad, "a", encoding="utf-8")
+        self._lockpfad = self.pfad.with_suffix(self.pfad.suffix + ".lock")
+        with dateisperre(self._lockpfad):
+            if self.pfad.exists() and self.pfad.stat().st_size > 0:
+                if not fortsetzen:
+                    raise FileExistsError(f"Trace existiert schon: {self.pfad}")
+                ok, meldung = verify(self.pfad, self.pfad.parent / "ANKER.txt")
+                if not ok:
+                    raise ValueError(meldung)
+                self._auffrischen()
+                if self.ereignisse[0]["trace_id"] != trace_id:
+                    raise ValueError("Trace-ID passt nicht")
+            elif fortsetzen:
+                raise FileNotFoundError(self.pfad)
+        self._geschlossen = False
+
+    def _auffrischen(self) -> None:
+        self.ereignisse = lesen(self.pfad) if self.pfad.exists() else []
+        if self.ereignisse:
+            self._seq = self.ereignisse[-1]["seq"]
+            self._prev = self.ereignisse[-1]["hash"]
+            self.mandat_kurz = self.ereignisse[-1]["mandat"]
 
     def log(self, art: str, **felder: object) -> dict:
-        with self._sperre:
+        with self._sperre, dateisperre(self._lockpfad):
+            if self._geschlossen:
+                raise ValueError("Trace ist geschlossen")
+            self._auffrischen()
             self._seq += 1
             ereignis = {
                 "seq": self._seq,
@@ -73,25 +98,30 @@ class Trace:
                     raise ValueError(f"reserviertes Feld: {k}")
                 ereignis[k] = v
             ereignis["hash"] = zeilen_hash(ereignis)
-            self._datei.write(kanonisch(ereignis) + "\n")
-            self._datei.flush()
-            os.fsync(self._datei.fileno())
+            with self.pfad.open("a", encoding="utf-8") as datei:
+                datei.write(kanonisch(ereignis) + "\n")
+                datei.flush()
+                os.fsync(datei.fileno())
             self._prev = ereignis["hash"]
             self.ereignisse.append(ereignis)
+            self._anker(self.pfad.parent / "ANKER.txt")
             return ereignis
 
     @property
     def letzter_hash(self) -> str:
         return self._prev
 
+    def _anker(self, pfad: Path) -> None:
+        atomar_schreiben(pfad, f"hash={self._prev}\nereignisse={self._seq}\n")
+
     def anker_schreiben(self, pfad: Path) -> None:
-        with self._sperre:
-            Path(pfad).write_text(f"hash={self._prev}\nereignisse={self._seq}\n", encoding="utf-8")
+        with self._sperre, dateisperre(self._lockpfad):
+            self._auffrischen()
+            self._anker(Path(pfad))
 
     def schliessen(self) -> None:
         with self._sperre:
-            if not self._datei.closed:
-                self._datei.close()
+            self._geschlossen = True
 
 
 def anker_lesen(pfad: Path) -> tuple[str, int]:

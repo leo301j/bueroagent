@@ -30,6 +30,9 @@ class Adapter:
     def abgebrochen(self) -> bool:
         return self._abbruch.is_set()
 
+    def budgetbedarf(self, nachrichten: list[dict], schema: dict, kontext: dict) -> dict:
+        raise ModellFehler("Adapter muss vor dem Aufruf eine Budgetobergrenze angeben")
+
     def antworte(self, nachrichten: list[dict], schema: dict, kontext: dict) -> dict:  # pragma: no cover
         raise NotImplementedError
 

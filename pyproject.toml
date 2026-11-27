@@ -11,6 +11,8 @@ demo = "bueroagent.cli:demo"
 agent = "bueroagent.cli:agent"
 verify = "bueroagent.cli:verify"
 show = "bueroagent.cli:show"
+approve = "bueroagent.cli:approve"
+replay = "bueroagent.cli:replay"
 
 [dependency-groups]
 dev = ["pytest>=8"]

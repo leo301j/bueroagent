@@ -24,22 +24,27 @@ class Urteil:
     urteil: str
     gruende: list[str] = field(default_factory=list)
     aktion_hash: str = ""
+    freigabe_pruefung_seq: int | None = None
 
     def als_trace(self) -> dict:
-        return {"urteil": self.urteil, "gruende": self.gruende, "aktion_hash": self.aktion_hash}
+        return {"urteil": self.urteil, "gruende": self.gruende, "aktion_hash": self.aktion_hash,
+                "freigabe_pruefung_seq": self.freigabe_pruefung_seq}
 
 
-def pruefen(a: Aktion, m: Mandat, jetzt: datetime, freigaben: Freigaben | None = None) -> Urteil:
+def pruefen(a: Aktion, m: Mandat, jetzt: datetime, freigaben: Freigaben | None = None, *,
+            mandat_unveraendert: bool | None = None) -> Urteil:
     h = a.hash()
     verboten = [f"herkunft:{name}={w.etikett}" for name, w in a.steuerwerte() if not steuerwert_zulaessig(w)]
-    verboten += pruefe_grenzen(m, a, jetzt)
+    verboten += pruefe_grenzen(m, a, jetzt, mandat_unveraendert=mandat_unveraendert)
     if verboten:
         return Urteil(VERBOTEN, verboten, h)
     schwellen = pruefe_schwellen(m, a)
     if schwellen:
-        if freigaben is not None and freigaben.passende(h, m, jetzt) is not None:
-            return Urteil(ERLAUBT, ["freigabe_vorhanden:" + ",".join(schwellen)], h)
-        return Urteil(AUSNAHME, schwellen, h)
+        f, seq = (freigaben.pruefen(h, m, jetzt, aktion_id=a.id, tool=a.tool)
+                  if freigaben is not None else (None, None))
+        if f is not None:
+            return Urteil(ERLAUBT, ["freigabe_vorhanden:" + ",".join(schwellen)], h, seq)
+        return Urteil(AUSNAHME, schwellen, h, seq)
     return Urteil(ERLAUBT, [], h)
 
 

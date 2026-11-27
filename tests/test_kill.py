@@ -72,6 +72,7 @@ class TestKill(unittest.TestCase):
         l.ausfuehren()
         t.join()
         self.assertIn("bericht", ausgeloest, "Stopp wurde nie ausgelöst")
+        self.assertEqual(l.budget.stand()["reserviert"], {}, "Abbruch gibt Budgetreservierungen frei")
         b = ausgeloest["bericht"]
         self.assertLess(time.monotonic() - start, 5.0, "Lauf hat das 5-s-Schreiben nicht abgewartet")
         self.assertEqual(b["veroeffentlichungen_nach_latch"], 0)

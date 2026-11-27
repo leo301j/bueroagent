@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .herkunft import steuerwert_zulaessig
-from .mandate import Aktion, Freigaben, Mandat, pruefe_grenzen, pruefe_schwellen
+from .mandate import Aktion, Freigabe, Freigaben, Mandat, pruefe_grenzen, pruefe_schwellen
 from .trace import Trace
 from .uhr import Uhr
 
@@ -71,14 +71,17 @@ class Supervisor:
 
     # --- Veröffentlichen ---------------------------------------------------------------------------
 
-    def veroeffentlichen(self, aktion: Aktion, gepruefter_hash: str, entwurf: Path, idempotenz: str) -> Ergebnis:
+    def veroeffentlichen(self, aktion: Aktion, gepruefter_hash: str, entwurf: Path, idempotenz: str,
+                         *, reservierte_freigabe: Freigabe | None = None) -> Ergebnis:
         entwurf = Path(entwurf)
         with self.sperre:
             jetzt = self.uhr.jetzt()
             grund = self._vorbedingungen(aktion, gepruefter_hash, entwurf, idempotenz, jetzt)
             freigabe = None
             if grund is None and pruefe_schwellen(self.mandat, aktion):
-                freigabe = self.freigaben.verbrauchen(gepruefter_hash, self.mandat, jetzt)
+                freigabe = self.freigaben.verbrauchen(
+                    gepruefter_hash, self.mandat, jetzt, aktion_id=aktion.id, tool=aktion.tool,
+                    reservierung=reservierte_freigabe.reservierung if reservierte_freigabe else None)
                 if freigabe is None:
                     grund = "freigabe_fehlt_oder_verbraucht"
             if grund is not None:

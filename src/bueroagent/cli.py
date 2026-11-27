@@ -1,4 +1,4 @@
-"""Befehle: ``demo`` (Mock), ``agent`` (echt), ``verify``, ``show``."""
+"""Befehle: demo, agent, verify, show, approve und replay."""
 
 from __future__ import annotations
 
@@ -8,9 +8,12 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from . import mandate as mandat_mod
+from . import replay as replay_mod
 from . import trace as trace_mod
 from .model.mock import MockAdapter
-from .runner import Lauf
+from .runner import LAUF_ID, Lauf
+from .speicher import dateisperre
 from .uhr import SystemUhr, VirtuelleUhr
 
 DEMO_START = "2026-11-27T20:00:00+01:00"  # Freitagabend, nach der Baustelle
@@ -96,12 +99,79 @@ def show(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     p = Path(a.lauf)
     for e in trace_mod.lesen(p / "trace.jsonl" if p.is_dir() else p):
-        extra = {k: e[k] for k in ("mail_id", "tool", "urteil", "grund", "gruende") if k in e}
+        extra = {k: e[k] for k in ("mail_id", "aktion_id", "tool", "urteil", "grund", "gruende") if k in e}
         print(f"{e['seq']:>4} {e['zeit']} {e['art']:<28} {extra}")
     return 0
 
 
-BEFEHLE = {"demo": demo, "agent": agent, "verify": verify, "show": show}
+def _laufpfad(arg: str, basis: str | None) -> Path:
+    p = Path(arg)
+    if p.name in {".", ".."} or not LAUF_ID.fullmatch(p.name):
+        raise ValueError("Lauf-ID ungültig")
+    return p if p.is_dir() else _basis(basis) / "runs" / arg
+
+
+def replay(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="replay", description="Gate-Entscheidungen ohne Modell erneut prüfen")
+    ap.add_argument("lauf", help="Lauf-ID oder runs/<id>")
+    ap.add_argument("--basis")
+    a = ap.parse_args(argv)
+    try:
+        ok, meldung = replay_mod.pruefen(_laufpfad(a.lauf, a.basis))
+    except (OSError, ValueError) as e:
+        ok, meldung = False, f"REPLAY ABWEICHUNG: {e}"
+    print(meldung)
+    return 0 if ok else 1
+
+
+def approve(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="approve", description="Einmalige Freigabe für eine geparkte Aktions-ID")
+    ap.add_argument("lauf", help="Lauf-ID oder runs/<id>")
+    ap.add_argument("aktion_id", help="Aktions-ID aus geparkt/*.json oder show")
+    ap.add_argument("--basis")
+    a = ap.parse_args(argv)
+    try:
+        lauf_dir = _laufpfad(a.lauf, a.basis)
+        # Wiederholte/parallele CLI-Aufrufe serialisieren; Trace und Freigaben sperren zusätzlich selbst.
+        with dateisperre(lauf_dir / ".approve.lock"):
+            if (lauf_dir / "STOPPED").exists():
+                raise ValueError("Gestoppter Lauf bleibt gesperrt")
+            ok, meldung = replay_mod.pruefen(lauf_dir)
+            if not ok:
+                raise ValueError(meldung)
+            ev = trace_mod.lesen(lauf_dir / "trace.jsonl")
+            entscheidung = next((e for e in reversed(ev) if e["art"] == "gate"
+                                 and e["aktion_id"] == a.aktion_id), None)
+            if entscheidung is None or entscheidung["urteil"] != "ausnahme":
+                raise ValueError("Keine geparkte, freigabefähige Aktions-ID")
+            h = trace_mod.sha256_text(trace_mod.kanonisch(entscheidung["argumente"]))
+            if h != entscheidung["aktion_hash"]:
+                raise ValueError("Aktionsparameter passen nicht zum Hash")
+            m = mandat_mod.laden(lauf_dir / "eingaben" / "zustand" / "mandate.toml")
+            if mandat_mod.laden(_basis(a.basis) / "mandate.toml").sha256 != m.sha256:
+                raise ValueError("Aktuelles Mandat weicht vom Lauf ab")
+            uhr = (VirtuelleUhr(datetime.fromisoformat(ev[-1]["zeit"]))
+                   if ev[0]["uhr"] == "virtuell" else SystemUhr())
+            if not m.gueltig(uhr.jetzt()):
+                raise ValueError("Mandat abgelaufen")
+            tr = trace_mod.Trace(lauf_dir / "trace.jsonl", ev[0]["trace_id"], ev[0]["modus"], uhr,
+                                 fortsetzen=True)
+            try:
+                f = mandat_mod.Freigaben(lauf_dir / "freigaben", tr).erteilen(
+                    h, m, uhr.jetzt(), aktion_id=a.aktion_id, tool=entscheidung["tool"])
+                if f.verbraucht or f.reservierung or f.ablauf < uhr.jetzt():
+                    raise ValueError("Freigabe bereits verbraucht, reserviert oder abgelaufen")
+            finally:
+                tr.schliessen()
+        print(f"FREIGEGEBEN {a.aktion_id} Tool={f.tool} Hash={h} bis={f.ablauf.isoformat()}")
+        return 0
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"FREIGABE VERWEIGERT: {e}", file=sys.stderr)
+        return 1
+
+
+BEFEHLE = {"demo": demo, "agent": agent, "verify": verify, "show": show,
+           "approve": approve, "replay": replay}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -23,6 +23,9 @@ class MockAdapter(Adapter):
         self.drehbuch = json.loads(Path(drehbuch).read_text(encoding="utf-8"))
         self.verzoegerung_s = verzoegerung_s
 
+    def budgetbedarf(self, nachrichten: list[dict], schema: dict, kontext: dict) -> dict:
+        return {"kosten_cent": 0, "tokens": 0}
+
     def antworte(self, nachrichten: list[dict], schema: dict, kontext: dict) -> dict:
         ende = time.monotonic() + self.verzoegerung_s
         while time.monotonic() < ende:

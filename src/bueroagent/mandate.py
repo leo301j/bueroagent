@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import threading
 import tomllib
-from dataclasses import dataclass, field
+import uuid
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from .herkunft import Wert
+from .speicher import atomar_schreiben, dateisperre
 from .trace import kanonisch, sha256_text
 
 
@@ -135,16 +139,22 @@ class Aktion:
             "befunde": sorted(self.befunde),
         }
 
+    @property
+    def id(self) -> str:
+        """Stabile Identität; Parameteränderungen ändern nur den separaten Hash."""
+        return sha256_text(kanonisch([self.mail_id, self.tool]))[:24]
+
     def hash(self) -> str:
         return sha256_text(kanonisch(self.argumente()))
 
 
-def pruefe_grenzen(m: Mandat, a: Aktion, jetzt: datetime) -> list[str]:
+def pruefe_grenzen(m: Mandat, a: Aktion, jetzt: datetime, *,
+                   mandat_unveraendert: bool | None = None) -> list[str]:
     """Harte Grenzen. Jeder Treffer = verboten, auch mit Freigabe."""
     v: list[str] = []
     if not m.gueltig(jetzt):
         v.append("mandat_abgelaufen")
-    if not m.datei_unveraendert():
+    if not (m.datei_unveraendert() if mandat_unveraendert is None else mandat_unveraendert):
         v.append("mandat_geaendert")
     if a.tool not in m.erlaubte_tools:
         v.append(f"tool_nicht_erlaubt:{a.tool}")
@@ -178,47 +188,155 @@ class Freigabe:
     mandat_sha256: str
     ablauf: datetime
     bindung: str
+    aktion_id: str = ""
+    tool: str = ""
     verbraucht: bool = False
+    reservierung: str | None = None
+
+    def als_trace(self) -> dict:
+        return {**asdict(self), "ablauf": self.ablauf.isoformat()}
+
+    @classmethod
+    def aus_trace(cls, d: dict) -> Freigabe:
+        return cls(**{**d, "ablauf": datetime.fromisoformat(d["ablauf"])})
 
 
 class Freigaben:
-    """Freigabe gilt einmal, für genau diese Argumente, dieses Mandat und bis zum Ablauf."""
+    """Einmalige, tool- und parametergebundene Freigaben; optional persistent.
 
-    def __init__(self) -> None:
+    Die Dateisperre umfasst Lesen, Prüfen und Zustandswechsel. Eine Reservierung gehört
+    einem einzelnen Aufruf (zufälliges Token), nicht bloß einem Tool-Namen.
+    """
+
+    def __init__(self, pfad: Path | None = None, trace=None) -> None:
+        self.pfad = Path(pfad) if pfad is not None else None
+        self.trace = trace
         self._sperre = threading.Lock()
         self._liste: dict[str, Freigabe] = {}
 
+    @contextmanager
+    def _transaktion(self):
+        with self._sperre:
+            if self.pfad is None:
+                yield
+            else:
+                with dateisperre(self.pfad / ".sperre"):
+                    self._liste = {}
+                    for p in sorted(self.pfad.glob("*.json")):
+                        f = Freigabe.aus_trace(json.loads(p.read_text(encoding="utf-8")))
+                        if p.stem != f.id:
+                            raise ValueError("Freigabe-Dateiname passt nicht zur ID")
+                        self._liste[f.id] = f
+                    yield
+
+    def _speichern(self, f: Freigabe) -> None:
+        self._liste[f.id] = f
+        if self.pfad is not None:
+            atomar_schreiben(self.pfad / (f.id + ".json"), kanonisch(f.als_trace()) + "\n")
+
+    def _log(self, art: str, **felder) -> dict | None:
+        if self.trace is not None:
+            return self.trace.log(art, **felder)
+
     @staticmethod
-    def _bindung(aktion_hash: str, mandat_sha: str, ablauf: datetime) -> str:
-        return sha256_text(kanonisch({"aktion": aktion_hash, "mandat": mandat_sha, "ablauf": ablauf.isoformat()}))
+    def _bindung(aktion_hash: str, mandat_sha: str, ablauf: datetime,
+                 aktion_id: str, tool: str) -> str:
+        return sha256_text(kanonisch({"aktion": aktion_hash, "mandat": mandat_sha,
+                                     "ablauf": ablauf.isoformat(), "aktion_id": aktion_id, "tool": tool}))
 
-    def erteilen(self, aktion_hash: str, m: Mandat, jetzt: datetime) -> Freigabe:
-        ablauf = jetzt + timedelta(seconds=m.freigabe_gueltig_s)
-        b = self._bindung(aktion_hash, m.sha256, ablauf)
-        f = Freigabe(id=b[:10], aktion_hash=aktion_hash, mandat_sha256=m.sha256, ablauf=ablauf, bindung=b)
-        with self._sperre:
-            self._liste[f.id] = f
-        return f
+    def erteilen(self, aktion_hash: str, m: Mandat, jetzt: datetime, *,
+                 aktion_id: str = "", tool: str = "") -> Freigabe:
+        # Alte In-Memory-Aufrufer bleiben nutzbar. Persistente Freigaben verlangen explizite Bindungen.
+        if self.pfad is not None and (not aktion_id or not tool):
+            raise ValueError("Persistente Freigabe braucht Aktions-ID und Tool")
+        aktion_id = aktion_id or aktion_hash
+        ident = sha256_text(kanonisch([aktion_id, tool, aktion_hash, m.sha256]))[:32]
+        with self._transaktion():
+            if ident in self._liste:
+                f = self._liste[ident]
+                self._log("freigabe_pruefung", vorgang="erteilen", vorhanden=True, freigabe=f.als_trace())
+                return replace(f)  # wiederholtes approve setzt weder Verbrauch noch Ablauf zurück
+            ablauf = jetzt + timedelta(seconds=m.freigabe_gueltig_s)
+            f = Freigabe(ident, aktion_hash, m.sha256, ablauf,
+                         self._bindung(aktion_hash, m.sha256, ablauf, aktion_id, tool), aktion_id, tool)
+            self._speichern(f)
+            self._log("freigabe_erteilt", freigabe=f.als_trace())
+            return replace(f)
 
-    def passende(self, aktion_hash: str, m: Mandat, jetzt: datetime) -> Freigabe | None:
-        with self._sperre:
-            return self._passende(aktion_hash, m, jetzt)
-
-    def _passende(self, aktion_hash: str, m: Mandat, jetzt: datetime) -> Freigabe | None:
+    def _passende(self, aktion_hash: str, m: Mandat, jetzt: datetime,
+                  aktion_id: str, tool: str, reservierung: str | None = None) -> Freigabe | None:
         for f in self._liste.values():
-            if f.verbraucht or f.aktion_hash != aktion_hash or f.mandat_sha256 != m.sha256:
+            if (f.verbraucht or f.aktion_hash != aktion_hash or f.mandat_sha256 != m.sha256
+                    or ((f.aktion_id != (aktion_id or aktion_hash) or f.tool != tool)
+                        and not (self.pfad is None and not f.tool and f.aktion_id == aktion_hash))):
                 continue
-            if jetzt > f.ablauf:
+            if jetzt > f.ablauf or f.reservierung != reservierung:
                 continue
-            if f.bindung != self._bindung(f.aktion_hash, f.mandat_sha256, f.ablauf):
+            if f.bindung != self._bindung(f.aktion_hash, f.mandat_sha256, f.ablauf, f.aktion_id, f.tool):
                 continue
             return f
         return None
 
-    def verbrauchen(self, aktion_hash: str, m: Mandat, jetzt: datetime) -> Freigabe | None:
-        """Atomar: findet eine gültige Freigabe und markiert sie verbraucht. Sonst None."""
-        with self._sperre:
-            f = self._passende(aktion_hash, m, jetzt)
+    def _pruefung(self, vorgang, aktion_hash, m, jetzt, aktion_id, tool, reservierung=None):
+        f = self._passende(aktion_hash, m, jetzt, aktion_id, tool, reservierung)
+        e = self._log("freigabe_pruefung", vorgang=vorgang, aktion_id=aktion_id or aktion_hash,
+                  aktion_hash=aktion_hash, tool=tool, pruefzeit=jetzt.isoformat(),
+                  passend=f is not None, freigabe_id=f.id if f else None)
+        return f, e["seq"] if e else None
+
+    def pruefen(self, aktion_hash: str, m: Mandat, jetzt: datetime, *,
+                aktion_id: str = "", tool: str = "") -> tuple[Freigabe | None, int | None]:
+        with self._transaktion():
+            f, seq = self._pruefung("passende", aktion_hash, m, jetzt, aktion_id, tool)
+            return replace(f) if f else None, seq
+
+    def passende(self, aktion_hash: str, m: Mandat, jetzt: datetime, *,
+                 aktion_id: str = "", tool: str = "") -> Freigabe | None:
+        return self.pruefen(aktion_hash, m, jetzt, aktion_id=aktion_id, tool=tool)[0]
+
+    def reservieren(self, aktion_hash: str, m: Mandat, jetzt: datetime, *,
+                    aktion_id: str = "", tool: str = "") -> Freigabe | None:
+        with self._transaktion():
+            f, _ = self._pruefung("reservieren", aktion_hash, m, jetzt, aktion_id, tool)
+            if f is not None:
+                f.reservierung = uuid.uuid4().hex
+                self._speichern(f)
+                self._log("freigabe_reserviert", freigabe=f.als_trace())
+            return replace(f) if f else None
+
+    def verbrauchen(self, aktion_hash: str, m: Mandat, jetzt: datetime, *,
+                    aktion_id: str = "", tool: str = "", reservierung: str | None = None) -> Freigabe | None:
+        with self._transaktion():
+            f, _ = self._pruefung("verbrauchen", aktion_hash, m, jetzt, aktion_id, tool, reservierung)
             if f is not None:
                 f.verbraucht = True
-            return f
+                self._speichern(f)
+                self._log("freigabe_verbraucht", freigabe=f.als_trace())
+            return replace(f) if f else None
+
+    def freigeben(self, freigabe: Freigabe) -> None:
+        with self._transaktion():
+            f = self._liste.get(freigabe.id)
+            passend = bool(f and not f.verbraucht and f.reservierung
+                           and f.reservierung == freigabe.reservierung)
+            self._log("freigabe_pruefung", vorgang="freigeben", freigabe_id=freigabe.id, passend=passend)
+            if passend:
+                f.reservierung = None
+                self._speichern(f)
+                self._log("freigabe_freigegeben", freigabe=f.als_trace())
+
+    def kopie(self) -> Freigaben:
+        if self.pfad is not None:
+            raise ValueError("Kopie nur im Replay")
+        neu = Freigaben()
+        neu._liste = {k: replace(v) for k, v in self._liste.items()}
+        return neu
+
+    def einspielen(self, ereignis: dict) -> None:
+        """Historischen Zustand im ausschließlich speicherinternen Replay nachführen."""
+        if self.pfad is not None:
+            raise ValueError("Replay darf keine Freigabedateien ändern")
+        if ereignis["art"] in {"freigabe_erteilt", "freigabe_reserviert",
+                               "freigabe_verbraucht", "freigabe_freigegeben"}:
+            f = Freigabe.aus_trace(ereignis["freigabe"])
+            self._liste[f.id] = f
