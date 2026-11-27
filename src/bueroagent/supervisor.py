@@ -14,6 +14,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+from .herkunft import steuerwert_zulaessig
 from .mandate import Aktion, Freigaben, Mandat, pruefe_grenzen, pruefe_schwellen
 from .trace import Trace
 from .uhr import Uhr
@@ -83,8 +84,14 @@ class Supervisor:
                 self.trace.log("veroeffentlichung_verweigert", tool="supervisor", mail_id=aktion.mail_id,
                                urteil="verweigert", grund=grund, aktion_hash=gepruefter_hash)
                 return Ergebnis(False, grund)
+            # Veröffentlicht werden die GEPRÜFTEN Bytes, nicht die Tool-Datei (kein Austausch nach der Prüfung)
             ziel = self.ausgang / f"{aktion.mail_id}.eml"
-            os.replace(entwurf, ziel)  # atomar; Tools schreiben nie in den Ausgang
+            tmp = self.ausgang / f".{aktion.mail_id}.eml.sv"
+            with open(tmp, "wb") as f:
+                f.write(self._gepruefte_bytes)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, ziel)  # atomar; Tools schreiben nie in den Ausgang
             self._idempotenz.add(idempotenz)
             self.trace.log("veroeffentlicht", tool="supervisor", mail_id=aktion.mail_id, urteil="veroeffentlicht",
                            ziel=str(ziel.relative_to(self.lauf_dir)), aktion_hash=gepruefter_hash,
@@ -102,12 +109,19 @@ class Supervisor:
             return "mandat_geaendert"
         if a.hash() != gepruefter_hash:
             return "argumente_geaendert"
+        fremde = [n for n, w in a.steuerwerte() if not steuerwert_zulaessig(w)]
+        if fremde:
+            return "herkunft:" + ",".join(fremde)
+        arbeit = (self.lauf_dir / "arbeit").resolve()
+        if entwurf.is_symlink() or entwurf.resolve().parent != arbeit:
+            return "entwurf_pfad_ungueltig"
         try:
-            inhalt = hashlib.sha256(entwurf.read_bytes()).hexdigest()
+            roh = entwurf.read_bytes()
         except OSError:
             return "entwurf_fehlt"
-        if inhalt != a.inhalt_sha256:
+        if hashlib.sha256(roh).hexdigest() != a.inhalt_sha256:
             return "entwurf_weicht_ab"
+        self._gepruefte_bytes = roh
         verstoesse = pruefe_grenzen(self.mandat, a, jetzt)
         if verstoesse:
             return "grenze:" + ",".join(verstoesse)

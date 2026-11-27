@@ -57,6 +57,7 @@ class Prozesse:
         self._sperre = threading.Lock()
         self._laufend: dict[int, subprocess.Popen] = {}
         self._gesperrt = False
+        self.letzte_erwartet = 0
 
     @property
     def gesperrt(self) -> bool:
@@ -87,6 +88,9 @@ class Prozesse:
             p.communicate()
             raise ToolTimeout(f"{modul}: Zeitlimit {timeout}s")
         finally:
+            # Nachzügler in derselben Gruppe (nicht abgekoppelte Kinder) vor dem Austragen beenden
+            if _gruppe_lebt(p.pid):
+                self.beenden(p, 0.2)
             self._austragen(p)
         if p.returncode < 0:
             raise ToolAbgebrochen(f"{modul}: durch Signal {-p.returncode} beendet")
@@ -132,6 +136,7 @@ class Prozesse:
         with self._sperre:
             self._gesperrt = True
             liste = list(self._laufend.values())
+            self.letzte_erwartet = len(liste)
         ergebnisse: list[Beendigung] = []
         threads = []
         lock = threading.Lock()

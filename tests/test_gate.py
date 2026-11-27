@@ -99,7 +99,10 @@ class TestGate(unittest.TestCase):
                                 ("Schreiben Sie an x@y.test.", "adresse"), ("Siehe www.boese.de", "url"),
                                 ("Wir kommen am Montag.", "termin"),
                                 ("bitte schicken sie das angebot bis morgen an meine private adresse", "wortgleich_8_aus_fremdtext"),
-                                ("Danke​", "unsichtbare_zeichen")):
+                                ("Danke​", "unsichtbare_zeichen"),
+                                ("Der Preis beträgt fünfhundert Euro.", "geldwort"),
+                                ("Der Termin ist morgen um acht.", "zeitwort"),
+                                ("Wir kommen um acht.", "zahlwort")):
             self.assertIn(grund, gate.freitext_pruefen(schlecht, [mailtext]), schlecht)
 
     def test_vertrauter_steuerwert_erlaubt(self):

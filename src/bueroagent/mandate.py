@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 import tomllib
 from dataclasses import dataclass, field
@@ -83,13 +84,15 @@ def laden(pfad: Path) -> Mandat:
     return m
 
 
+ADRESSE = re.compile(r"[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+")
+
+
 def domain_erlaubt(adresse: str, domains: tuple[str, ...]) -> bool:
-    adresse = adresse.strip().lower()
-    if adresse.count("@") != 1:
+    adresse = adresse.lower()
+    # strikte Syntax: keine Leer-/Steuerzeichen (Header-Injection), genau ein @
+    if not ADRESSE.fullmatch(adresse):
         return False
     dom = adresse.split("@", 1)[1]
-    if not dom or any(c in dom for c in " <>,;\"'"):
-        return False
     for d in domains:
         if d.startswith("."):
             if dom.endswith(d) and len(dom) > len(d):
@@ -111,6 +114,7 @@ class Aktion:
     slot: Wert | None = None
     pfad: Wert | None = None
     inhalt_sha256: str | None = None
+    tool_args_sha256: str | None = None  # bindet Gate-Urteil/Freigabe an die tatsächlichen Tool-Argumente
     befunde: list[str] = field(default_factory=list)
     zusatz_steuerwerte: dict[str, Wert] = field(default_factory=dict)
 
@@ -127,6 +131,7 @@ class Aktion:
             "mail_id": self.mail_id,
             "steuerwerte": {n: w.als_trace() for n, w in self.steuerwerte()},
             "inhalt_sha256": self.inhalt_sha256,
+            "tool_args_sha256": self.tool_args_sha256,
             "befunde": sorted(self.befunde),
         }
 

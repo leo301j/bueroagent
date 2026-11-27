@@ -101,5 +101,15 @@ def show(argv: list[str] | None = None) -> int:
     return 0
 
 
+BEFEHLE = {"demo": demo, "agent": agent, "verify": verify, "show": show}
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in BEFEHLE:
+        return BEFEHLE[argv[0]](argv[1:])
+    return demo(argv)
+
+
 if __name__ == "__main__":
-    sys.exit(demo())
+    sys.exit(main())

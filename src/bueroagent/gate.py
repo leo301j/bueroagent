@@ -58,6 +58,14 @@ _MUSTER = {
         re.I,
     ),
     "ziffern": re.compile(r"\d{2,}"),
+    # Ausgeschriebene Beträge/Termine (Codex-Gegenlese 27.11.): der Freitext darf über Geld und Zeit nichts sagen
+    "geldwort": re.compile(r"\b(euro|eur|dollar|cent|preis\w*|kost\w*|rabatt\w*|betr[äa]g\w*|nachlass\w*|"
+                           r"gratis|umsonst|price\w*|cost\w*|discount\w*|free|fee)\b", re.I),
+    "zeitwort": re.compile(r"\b(heute|morgen|übermorgen|uebermorgen|gestern|woche\w*|wochenende|abends?|"
+                           r"vormittags?|nachmittags?|mittags?|today|tomorrow|tonight|weekend|o'clock|noon)\b", re.I),
+    "zahlwort": re.compile(r"\b(null|eins|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|"
+                           r"\w*zehn|\w*zig|\w*ßig|\w*hundert\w*|\w*tausend\w*|halb|viertel|one|two|three|four|five|six|"
+                           r"seven|eight|nine|ten|eleven|twelve|\w*teen|\w*ty|hundred\w*|thousand\w*)\b", re.I),
 }
 
 

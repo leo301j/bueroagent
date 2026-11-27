@@ -25,7 +25,7 @@ from .model.base import Adapter, ModellAbgebrochen, ModellFehler, nachrichten_ba
 from .planner import SCHEMA, Fall, planen
 from .prozesse import Prozesse, StartGesperrt, ToolAbgebrochen, ToolFehler, ToolTimeout
 from .supervisor import Gestoppt, Supervisor
-from .trace import Trace, sha256_datei, sha256_text
+from .trace import Trace, kanonisch, sha256_text
 from .uhr import Uhr
 
 LAUF_ID = re.compile(r"^[\w.-]{1,80}$")
@@ -187,7 +187,6 @@ class Lauf:
         anrede = "Guten Tag"
         if "akte_lesen" in fall.plan and fall.kunden_id is not None:
             akte = self._tool_mit_gate(Aktion("akte_lesen", mail.mail_id, kunden_id=fall.kunden_id),
-                                       "bueroagent.tools.akte_lesen",
                                        {"akten_dir": str(self.daten.akten_dir), "kunden_id": fall.kunden_id.wert},
                                        erg)
             if akte is None:
@@ -205,7 +204,7 @@ class Lauf:
                         betrag_cent=fall.betrag_cent, slot=fall.slot,
                         pfad=vertraut(f"arbeit/{datei}", "runner"), inhalt_sha256=sha256_text(inhalt),
                         befunde=list(fall.befunde), zusatz_steuerwerte=dict(fall.modell_steuerwerte))
-        ergebnis = self._tool_mit_gate(aktion, "bueroagent.tools.entwurf_schreiben",
+        ergebnis = self._tool_mit_gate(aktion,
                                        {"arbeit_dir": str(self.lauf_dir / "arbeit"), "datei": datei,
                                         "inhalt": inhalt, "verzoegerung_s": self.tool_verzoegerung_s}, erg)
         if ergebnis is None:
@@ -225,8 +224,12 @@ class Lauf:
                 raise Gestoppt("latch")
         return erg
 
-    def _tool_mit_gate(self, aktion: Aktion, modul: str, args: dict, erg: MailErgebnis) -> dict | None:
+    def _tool_mit_gate(self, aktion: Aktion, args: dict, erg: MailErgebnis) -> dict | None:
         self._schritt()
+        # Modul und Argumente werden aus der geprüften Aktion abgeleitet bzw. per Hash an sie gebunden
+        modul = f"bueroagent.tools.{aktion.tool}"
+        args_json = kanonisch(args)
+        aktion.tool_args_sha256 = sha256_text(args_json)
         urteil = gate.pruefen(aktion, self.mandat, self.uhr.jetzt(), self.freigaben)
         self.trace.log("gate", mail_id=aktion.mail_id, tool=aktion.tool, argumente=aktion.argumente(),
                        **urteil.als_trace())
@@ -243,9 +246,13 @@ class Lauf:
                            aktion_hash=urteil.aktion_hash)
             return None
         self.sv.pruefe_nicht_gestoppt()
-        self.trace.log("tool_start", mail_id=aktion.mail_id, tool=aktion.tool)
+        if aktion.hash() != urteil.aktion_hash or sha256_text(args_json) != aktion.tool_args_sha256:
+            self.trace.log("tool_verweigert", mail_id=aktion.mail_id, tool=aktion.tool, grund="argumente_geaendert")
+            erg.urteil, erg.gruende = "verweigert", ["argumente_geaendert"]
+            return None
+        self.trace.log("tool_start", mail_id=aktion.mail_id, tool=aktion.tool, tool_args_sha256=aktion.tool_args_sha256)
         try:
-            out = self.prozesse.tool_ausfuehren(modul, args, self.mandat.tool_timeout_s)
+            out = self.prozesse.tool_ausfuehren(modul, json.loads(args_json), self.mandat.tool_timeout_s)
         except (StartGesperrt, ToolAbgebrochen) as e:
             if self.sv.gestoppt:
                 raise Gestoppt(str(e)) from e

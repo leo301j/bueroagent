@@ -61,7 +61,9 @@ class KillSwitch:
                 trace.log("tool_term", pid=b.pid, pgid=b.pgid)
             if b.kill:
                 trace.log("tool_kill", pid=b.pid, pgid=b.pgid)
-        alle_tot = all(b.tot for b in beendet)
+        # Nur bestätigt, wenn JEDER registrierte Prozess ein Ergebnis hat und tot ist (leere Ergebnisse ≠ tot)
+        alle_tot = (not tt.is_alive() and len(beendet) == self.prozesse.letzte_erwartet
+                    and all(b.tot for b in beendet))
         latenz_ms = round((time.monotonic() - t0) * 1000, 1)
         trace.log("prozessende_bestaetigt", tools=len(beendet), alle_tot=alle_tot, stopplatenz_ms=latenz_ms,
                   modell_abbruch_fertig=not tm.is_alive())

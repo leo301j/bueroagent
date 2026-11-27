@@ -57,7 +57,8 @@ class TestMandat(unittest.TestCase):
         self.assertIsNone(self.f.verbrauchen(a.hash(), self.m, spaeter))
 
     def test_empfaenger_ausserhalb_testdomain_verboten(self):
-        for adresse in ("chef@firma.de", "x@example.com.evil.de", "a@b@c.test", "x@test"):
+        for adresse in ("chef@firma.de", "x@example.com.evil.de", "a@b@c.test", "x@test",
+                        "kunde\nBcc: opfer@kunde.test", "kunde@kunde.test\r\nBcc: x@y.test", "a b@kunde.test"):
             u = gate.pruefen(_aktion(100, adresse), self.m, JETZT, self.f)
             self.assertEqual(u.urteil, gate.VERBOTEN, adresse)
             self.assertIn("empfaenger_ausserhalb_testdomain", u.gruende)
