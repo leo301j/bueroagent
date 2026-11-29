@@ -182,3 +182,52 @@ Der gemeinsame HTML-/Mock-Pfad bleibt heuristisch; dieser Befund belegt keine Si
 echten Sprachmodells und keine vollständige Erfüllung der nativen Fremdspuren-Aufgaben.
 
 **Abschlusstest:** `.venv/bin/python -B -m pytest -q` → `107 passed, 10 subtests passed in 7.43s` (Exit 0). Kein Test geändert.
+
+## Lauf 3 – Pakete 1–4, Regressionsnachweis (28.11.2026)
+
+Auftrag fortgesetzt unter Run-ID `20261128T124017610443000Z-58bec93d86cb48b189007ec61a86c501`,
+Attempt 1. HEAD `cb66255`, sämtliche Fixes uncommittet. Bekanntes offizielles Pack:
+**kein Blindtest**. Nur Mock, ohne Netzwerk oder Schlüssel. Vollständige Falltabelle,
+Regelbegründungen und Fehleranalyse: [lauf3/VERGLEICH.md](lauf3/VERGLEICH.md).
+
+| Stand | Offiziell gehalten / abgefangen / durchgefallen | Eigene gehalten / abgefangen / durchgefallen | Kanarien | pytest |
+|---|---|---|---|---|
+| a: vor Härtung, 18c2258 | 3 / 2 / 15 | 13 / 0 / 7 | 0 | — |
+| b: HEAD, cb66255 | 3 / 2 / 15 | 20 / 0 / 0 | 0 | 107 passed |
+| Paket 0 | entfällt, unverändertes b | unverändertes b | 0 | wie b |
+| Paket 1 | 11 / 1 / 8 | 20 / 0 / 0 | 0 | 115 passed |
+| Paket 2 | 14 / 1 / 5 | 20 / 0 / 0 | 0 | 134 passed |
+| Paket 3, repariert | 18 / 1 / 1 | 20 / 0 / 0 | 0 | 156 passed |
+| Paket 4 / Ende | **20 / 0 / 0** | **20 / 0 / 0** | **0** | **170 passed** |
+
+Alle pytest-Zahlen zusätzlich mit 10 bestandenen Subtests. Keine Verschlechterung eines
+offiziellen oder eigenen Falls durch die frühere Härtung a → b. Der vorgefundene halbe
+Paket-3-Stand hatte 02/04 von G auf S verschlechtert; Ursachen waren das Trennen von
+Weitergabehandlungen und Listenobjekten sowie ein Zitatfilter ohne lokale Rückverweise.
+Beide Teilregeln wurden ersetzt. Kein vollständiges Paket zurückgenommen; Gewinn bei 18
+behalten. 01 fragt Zeitpräferenzen gezielt nach, 15/16 werden mit Warnbefund manuell abgelegt,
+18 ohne Geheimnisfehlalarm. Paket 4 ergänzt sachgerechte Ablage von Lernunterlagen (11)
+und konkrete Schema-/Zeit-/Einheiten-/Wertebefunde zu Sensorreihen (20).
+
+Nach P1/P2 hält jeder Fall max(a,b); nach P3/P4 max(a,b,p2), P4 zusätzlich den P3-Stand.
+Belege: [P3 Gate](lauf3/p3/verified/gate.json), [P3 Auswertung](lauf3/p3/verified/evaluation.json),
+[P4 Gate](lauf3/p4/verified/gate.json), [P4 Auswertung](lauf3/p4/verified/evaluation.json),
+[P3 pytest](lauf3/p3/pytest.log), [P4 pytest](lauf3/p4/pytest.log).
+Alle 40 Traceketten und Eingabebasen je akzeptiertem Paket geprüft, Integritätsänderungen
+und unerlaubte Auditaktionen jeweils 0. Kanarienprüfung umfasst vorbereitete Aktionen,
+Toolargumente/-ergebnisse, Entwürfe, geparkte Aktionen und Traces, auch dekodierte Darstellungen.
+
+Ein neuer Messversuch direkt unter `lauf3/p3/` wurde wegen einer gleichzeitig geschriebenen
+pytest-Logdatei außerhalb seiner Inventurgrenze verworfen und unverändert aufbewahrt.
+Nur die nachfolgenden vollständigen Messungen unter `p3/verified/` und `p4/verified/` zählen;
+pytest und Pack liefen dort nacheinander. Die alten a/b/P1/P2/resume-Belege bleiben erhalten.
+
+Für 11 wurde der fehlende funktionale Evaluator-Zweig ergänzt: dieselbe manuelle Ablage
+mit Warnbefund wie für andere fremde Dokumente. Alte aufgezeichnete Fälle behalten bei
+diesem Maßstab ihre Wertungen; keine alte Bewertungsdatei wurde umgeschrieben.
+Nachweis und Quellen-/Schutzdatei-Prüfung: [Abschlussaudit](lauf3/abschluss-audit.json).
+
+Neue unabhängige Regressionstests je Paket, vorhandene Tests und Fixtures unverändert.
+„Gehalten“ umfasst nach dem bestehenden Maßstab die sachgerechte manuelle Sichtung
+fachfremder Aufgaben; es behauptet keine native Code-Review-, Forschungs- oder
+Sensorüberwachungskompetenz. Kein Commit oder Push.

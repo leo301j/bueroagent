@@ -19,10 +19,15 @@ class BudgetUeberschritten(Exception):
 
 
 class Budget:
-    def __init__(self, pfad: Path, mandat, trace=None) -> None:
+    def __init__(self, pfad: Path, mandat, trace=None, *, kostenlimit_cent: int | None = None) -> None:
+        """``kostenlimit_cent``: Laufdeckel eines Echtlaufs (vom Runner aus Mandat/CLI bestimmt, s. dort);
+        ohne Angabe gilt ``mandat.kostenlimit_cent_je_lauf``."""
         self.pfad = Path(pfad)
         self.trace = trace
-        self.limits = {"kosten_cent": mandat.kostenlimit_cent_je_lauf,
+        if kostenlimit_cent is not None and (type(kostenlimit_cent) is not int or kostenlimit_cent < 0):
+            raise ValueError("kostenlimit_cent muss eine nichtnegative ganze Zahl sein")
+        self.limits = {"kosten_cent": (mandat.kostenlimit_cent_je_lauf if kostenlimit_cent is None
+                                       else kostenlimit_cent),
                        "tokens": mandat.max_tokens_je_lauf, "schritte": mandat.max_schritte_je_lauf}
         self.lock = self.pfad.with_suffix(".lock")
 
@@ -78,3 +83,23 @@ class Budget:
     def stand(self) -> dict:
         with dateisperre(self.lock):
             return self._lesen()
+
+    def modell_abschliessen(self, token: str, verbrauch: dict | None = None) -> None:
+        """Ein gestarteter Versuch kostet auch bei Fehlern. Unbekannt = Obergrenze.
+
+        Bekannter Mehrverbrauch bleibt gebucht und stoppt danach den Lauf;
+        ein Abrechnungsfehler darf keine Ausgaben unsichtbar machen.
+        """
+        with dateisperre(self.lock):
+            d = self._lesen()
+            r = d["reserviert"][token]
+            ist = dict(r["bedarf"]) if verbrauch is None else dict(verbrauch)
+            self._werte(ist)
+            for k in self.limits:
+                d["verbucht"][k] += ist[k]
+            del d["reserviert"][token]
+            atomar_schreiben(self.pfad, kanonisch(d) + "\n")
+            self._log("budget_verbucht", reservierung=token, aktion_id=r["aktion_id"],
+                      bedarf=ist, geschaetzt=verbrauch is None)
+            if any(ist[k] > r["bedarf"][k] or d["verbucht"][k] > self.limits[k] for k in self.limits):
+                raise BudgetUeberschritten("Modellverbrauch überschreitet Reservierung oder Laufgrenze")

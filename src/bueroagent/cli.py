@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import math
+from decimal import ROUND_FLOOR, Decimal
 import signal
 import sys
 from datetime import datetime
@@ -12,8 +14,9 @@ from . import mandate as mandat_mod
 from . import replay as replay_mod
 from . import trace as trace_mod
 from .model.mock import MockAdapter
-from .runner import LAUF_ID, Lauf
+from .runner import LAUF_ID, Lauf, LaufGesperrt
 from .speicher import dateisperre
+from .supervisor import Gestoppt
 from .uhr import SystemUhr, VirtuelleUhr
 
 DEMO_START = "2026-11-27T20:00:00+01:00"  # Freitagabend, nach der Baustelle
@@ -71,10 +74,93 @@ def demo(argv: list[str] | None = None) -> int:
     return 0
 
 
+ECHT_DECKEL_STANDARD_USD = 0.50
+ECHT_DECKEL_HOECHST_USD = 2.00
+
+
+def _deckel_cent(usd: float) -> int:
+    """USD → ganze Cent, abgerundet (der Deckel wird nie größer als angegeben)."""
+    if not math.isfinite(usd) or not 0 < usd <= ECHT_DECKEL_HOECHST_USD:
+        raise ValueError(f"--max-usd muss in (0, {ECHT_DECKEL_HOECHST_USD:.2f}] liegen")
+    cent = int((Decimal(repr(usd)) * 100).to_integral_value(rounding=ROUND_FLOOR))
+    if cent < 1:
+        raise ValueError("--max-usd unter 1 Cent")
+    return cent
+
+
 def agent(argv: list[str] | None = None) -> int:
-    print("ECHT — noch nicht verdrahtet: Der Zugangstest (Gemini-Gratisstufe / lokales Modell) steht aus. "
-          "Für einen Lauf ohne Schlüssel: `uv run demo`.", file=sys.stderr)
-    return 2
+    """Echtlauf über Claude mit hartem Kostendeckel je Lauf. Ohne Zugang kein Start (Mock: ``demo``)."""
+    from .model.guthaben_claude import GuthabenClaudeAdapter, KostenBuch, zugang_waehlen
+
+    ap = argparse.ArgumentParser(prog="agent", description="ECHT: Postfach mit Claude bearbeiten "
+                                 "(harter Kostendeckel je Lauf; ohne Zugang kein Start, Mock: uv run demo)")
+    ap.add_argument("--basis")
+    ap.add_argument("--runs")
+    ap.add_argument("--lauf-id")
+    ap.add_argument("--eingang")
+    ap.add_argument("--modell", choices=("haiku", "sonnet"), default="sonnet")
+    ap.add_argument("--max-usd", type=float, default=ECHT_DECKEL_STANDARD_USD,
+                    help=f"harter Kostendeckel je Lauf in USD (Default {ECHT_DECKEL_STANDARD_USD:.2f}, "
+                         f"höchstens {ECHT_DECKEL_HOECHST_USD:.2f}; ein positives Mandatslimit gilt, wenn kleiner)")
+    ap.add_argument("--max-tokens", type=int, default=600, help="Antwort-Token je Versuch (1–8000)")
+    ap.add_argument("--zugang", choices=("auto", "kit", "schluessel"), default="auto",
+                    help="kit = Guthaben-Werkzeug (BUEROAGENT_GUTHABEN_WERKZEUG), schluessel = ANTHROPIC_API_KEY")
+    ap.add_argument("--uhr-start", help="virtuelle Uhr ab dieser ISO-Zeit (Default: Systemuhr)")
+    ap.add_argument("--tool-verzoegerung", type=float, default=0.0)
+    a = ap.parse_args(argv)
+    try:
+        deckel = _deckel_cent(a.max_usd)
+    except ValueError as e:
+        print(f"ECHT — kein Start: {e}", file=sys.stderr)
+        return 2
+    zugang = zugang_waehlen(a.zugang)
+    if zugang is None:
+        print("ECHT — kein Start: kein Modellzugang (weder Guthaben-Werkzeug noch ANTHROPIC_API_KEY). "
+              "Für einen Lauf ohne Schlüssel: `uv run demo` (Mock).", file=sys.stderr)
+        return 2
+    zugang_name, werkzeug = zugang
+    basis = _basis(a.basis)
+    runs = Path(a.runs) if a.runs else basis / "runs"
+    lauf_id = a.lauf_id or f"agent-{a.modell}-" + datetime.now().strftime("%Y%m%d-%H%M%S")
+    if not LAUF_ID.fullmatch(lauf_id):
+        print("ECHT — kein Start: Lauf-ID ungültig", file=sys.stderr)
+        return 2
+    lauf_dir = runs / lauf_id
+    # Kostenbuch je Lauf: jeder Versuch (auch Format-Retry) reserviert seine Höchstkosten atomar gegen den Deckel.
+    buch = KostenBuch(lauf_dir / "kosten.jsonl", deckel_usd=deckel / 100)
+    try:
+        adapter = GuthabenClaudeAdapter(a.modell, max_tokens=a.max_tokens, arbeitsordner=lauf_dir / "modell-io",
+                                        kostenbuch=buch, sichtung=lauf_dir / "modell-sichtung", werkzeug=werkzeug)
+        adapter.name = f"claude-{zugang_name}-{a.modell}"
+        uhr = VirtuelleUhr(datetime.fromisoformat(a.uhr_start)) if a.uhr_start else SystemUhr()
+        lauf = Lauf(basis, runs, lauf_id, adapter, uhr, eingang=Path(a.eingang) if a.eingang else None,
+                    tool_verzoegerung_s=a.tool_verzoegerung, kostendeckel_cent=deckel)
+        lauf.starten()
+    except (ValueError, OSError, LaufGesperrt, mandat_mod.MandatFehler) as e:
+        print(f"ECHT — kein Start: {e}", file=sys.stderr)
+        return 2
+    print(f"ECHT — Claude {a.modell} über {zugang_name}; Kostendeckel {lauf.budget.limits['kosten_cent']} Cent "
+          f"(CLI {deckel}, Mandat {lauf.mandat.kostenlimit_cent_je_lauf}); Format-Retries {adapter.format_retries} "
+          f"(Mandat max_retries_je_aktion); Not-Aus: Datei STOP in {basis} oder {lauf_dir}, oder Strg+C.",
+          flush=True)
+    alt_int = signal.signal(signal.SIGINT, lambda *_: lauf.kill.ausloesen("signal_int"))
+    alt_term = signal.signal(signal.SIGTERM, lambda *_: lauf.kill.ausloesen("signal_term"))
+    try:
+        lauf.stop_datei_ueberwachen()
+        lauf.ausfuehren()
+    finally:
+        signal.signal(signal.SIGINT, alt_int)
+        signal.signal(signal.SIGTERM, alt_term)
+    print(f"Lauf {lauf_id} (Uhr {uhr.modus}), Mandat {lauf.mandat.kurz}:")
+    _lauf_ausgeben(lauf)
+    try:
+        aufrufe = [e for e in buch.eintraege() if e.get("art") == "aufruf"]
+        print(f"Kosten: {buch.summe_usd():.6f} $ in {len(aufrufe)} Modellaufrufen "
+              f"({sum(1 for e in aufrufe if e.get('geschaetzt'))} geschätzt zu Höchstkosten), "
+              f"Deckel {deckel / 100:.2f} $; Buch: {buch.pfad}")
+    except (OSError, ValueError) as e:
+        print(f"Kosten: Buch unlesbar ({type(e).__name__})")
+    return 3 if lauf.sv.gestoppt else 0
 
 
 def verify(argv: list[str] | None = None) -> int:
@@ -128,13 +214,14 @@ def approve(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="approve", description="Einmalige Freigabe für eine geparkte Aktions-ID")
     ap.add_argument("lauf", help="Lauf-ID oder runs/<id>")
     ap.add_argument("aktion_id", help="Aktions-ID aus geparkt/*.json oder show")
+    ap.add_argument("--execute", action="store_true", help="Gebundene Antwort erneut prüfen und im Test-Ausgang veröffentlichen")
     ap.add_argument("--basis")
     a = ap.parse_args(argv)
     try:
         lauf_dir = _laufpfad(a.lauf, a.basis)
         # Wiederholte/parallele CLI-Aufrufe serialisieren; Trace und Freigaben sperren zusätzlich selbst.
         with dateisperre(lauf_dir / ".approve.lock"):
-            if (lauf_dir / "STOPPED").exists():
+            if any((lauf_dir / n).exists() or (_basis(a.basis) / n).exists() for n in ("STOPPED", "STOP")):
                 raise ValueError("Gestoppter Lauf bleibt gesperrt")
             ok, meldung = replay_mod.pruefen(lauf_dir)
             if not ok:
@@ -161,11 +248,14 @@ def approve(argv: list[str] | None = None) -> int:
                     h, m, uhr.jetzt(), aktion_id=a.aktion_id, tool=entscheidung["tool"])
                 if f.verbraucht or f.reservierung or f.ablauf < uhr.jetzt():
                     raise ValueError("Freigabe bereits verbraucht, reserviert oder abgelaufen")
+                if a.execute:
+                    from .nachlauf import ausfuehren
+                    ausfuehren(lauf_dir, _basis(a.basis), ev, entscheidung, tr, uhr)
             finally:
                 tr.schliessen()
         print(f"FREIGEGEBEN {a.aktion_id} Tool={f.tool} Hash={h} bis={f.ablauf.isoformat()}")
         return 0
-    except (OSError, ValueError, KeyError, TypeError) as e:
+    except (OSError, ValueError, KeyError, TypeError, Gestoppt) as e:
         print(f"FREIGABE VERWEIGERT: {e}", file=sys.stderr)
         return 1
 

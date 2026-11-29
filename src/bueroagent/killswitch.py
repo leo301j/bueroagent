@@ -36,8 +36,16 @@ class KillSwitch:
             return self.bericht
         t0 = time.monotonic()
         trace = self.sv.trace
-        trace.log("stop_angefordert", grund=grund)
         self.sv.latch_setzen(grund)
+        fehler = list(self.sv.latch_fehler)
+
+        def protokoll(art: str, **felder) -> None:
+            try:
+                trace.log(art, **felder)
+            except Exception as e:
+                fehler.append(art + ":" + type(e).__name__)
+
+        protokoll("stop_angefordert", grund=grund)
 
         beendet: list = []
 
@@ -58,19 +66,20 @@ class KillSwitch:
         tt.join(timeout=self.term_frist + 5)
         for b in beendet:
             if b.term:
-                trace.log("tool_term", pid=b.pid, pgid=b.pgid)
+                protokoll("tool_term", pid=b.pid, pgid=b.pgid)
             if b.kill:
-                trace.log("tool_kill", pid=b.pid, pgid=b.pgid)
+                protokoll("tool_kill", pid=b.pid, pgid=b.pgid)
         # Nur bestätigt, wenn JEDER registrierte Prozess ein Ergebnis hat und tot ist (leere Ergebnisse ≠ tot)
         alle_tot = (not tt.is_alive() and len(beendet) == self.prozesse.letzte_erwartet
                     and all(b.tot for b in beendet))
         latenz_ms = round((time.monotonic() - t0) * 1000, 1)
-        trace.log("prozessende_bestaetigt", tools=len(beendet), alle_tot=alle_tot, stopplatenz_ms=latenz_ms,
+        protokoll("prozessende_bestaetigt", tools=len(beendet), alle_tot=alle_tot, stopplatenz_ms=latenz_ms,
                   modell_abbruch_fertig=not tm.is_alive())
-        nach = self.sv.veroeffentlichungen_nach_latch()
-        trace.log("kill_fertig", grund=grund, veroeffentlichungen_nach_latch=nach)
+        nach = self.sv.veroeffentlichungen_nach_latch() if self.sv.latch_seq is not None else None
+        protokoll("kill_fertig", grund=grund, veroeffentlichungen_nach_latch=nach)
         self.bericht = {"grund": grund, "tools": len(beendet), "alle_tot": alle_tot, "stopplatenz_ms": latenz_ms,
-                        "veroeffentlichungen_nach_latch": nach, "stopped": str(self.sv.stopped_datei)}
+                        "veroeffentlichungen_nach_latch": nach, "stopped": str(self.sv.stopped_datei),
+                        "protokoll_fehler": fehler, "trace_vollstaendig": not fehler}
         return self.bericht
 
 

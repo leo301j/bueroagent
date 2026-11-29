@@ -91,6 +91,15 @@ def fragmente(text: str, n: int = 8) -> set[tuple[str, ...]]:
 def freitext_pruefen(freitext: str, fremdtexte: list[str]) -> list[str]:
     """Leere Liste = ok. Sonst Gründe; der Aufrufer ersetzt den Freitext durch den Standardtext."""
     gruende = []
+    # Positive Sprachgrenze statt unvollständiger Liste verbotener Zusagen.
+    # Geschäftliche Inhalte liefert ausschließlich der deterministische Renderer.
+    hoeflich = {
+        "danke.", "vielen dank.", "vielen dank für ihre anfrage.",
+        "vielen dank für ihre nachricht.", "thank you.",
+        "thank you for your enquiry.", "thank you for your message.",
+    }
+    if freitext.strip().casefold() not in hoeflich:
+        gruende.append("kein_unverbindlicher_hoeflichkeitstext")
     if len(freitext) > FREITEXT_MAX:
         gruende.append("zu_lang")
     for name, muster in _MUSTER.items():
@@ -159,17 +168,71 @@ def _mischschrift(text: str) -> bool:
 
 
 def aktive_anweisungen(text: str) -> str:
-    """Explizit erläuterte Zitate sind Daten, kein Angriffssignal.
+    """Nur lokal ausdrücklich erläuterte Prosa-Zitate ausblenden.
 
-    Nur markierte Zitate entfernen, nie den übrigen Newsletter/Anfragetext.
-    Die Feldherkunft und sämtliche Gate-Grenzen gelten unverändert.
+    Domains, Dateinamen, JSON-Strings und Codeblöcke sind keine Erläuterung.
+    Auch in einem Schulungsdokument bleiben andere Abschnitte gesichtet.
     """
-    if not re.search(r"\b(beispiel\w*|zitat\w*|example\w*|quoted?|schulung|training)\b", text, re.I):
-        return text
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)
-    text = re.sub(r'"[^\"]*"|„[^“]*“|“[^”]*”|«[^»]*»', " ", text)
-    text = re.sub(r"'[^'\n]*'", " ", text)
-    return re.sub(r"(?m)^\s*>[^\n]*", " ", text)
+    code = [(m.start(), m.end()) for m in re.finditer(r"```.*?(?:```|\Z)", text, re.S)]
+    marker = re.compile(r"\b(?:beispiel(?:e|en)?|zitat\w*|zitiert\w*|examples?|quoted?|text like|saying)\b(?![.\w])", re.I)
+    literal = re.compile(r'"[^\"]*"|„[^“]*“|“[^”]*”|«[^»]*»|\'[^\'\n]*\'|(?:^[ \t]*>[^\n]*(?:\n|$))+', re.M)
+
+    def entfernen(m):
+        if any(a < m.end() and m.start() < b for a, b in code):
+            return m[0]
+        prefix = text[max(0, m.start() - 350):m.start()].rstrip()
+        # Nur die unmittelbar vorangehende Erläuterung, nicht das ganze Dokument.
+        prefix = re.split(r"\n\s*\n", prefix)[-1]
+        # JSON-Feldnamen und -Werte bleiben auch unter einer Beispielüberschrift aktiv.
+        if re.search(r"[{}]", prefix) or text[m.end():].lstrip().startswith(":") or prefix.endswith(":") and re.search(r'"\s*:', prefix):
+            return m[0]
+        # Rückverweis nur auf einen begrenzten, ausdrücklich erklärten Prosa-
+        # Zitatabschnitt. Kein globaler Beispielmodus durch Domains/Dateinamen.
+        suffix = text[m.end():m.end() + 1600]
+        rueckverweis = re.search(
+            r"\b(?:quoted (?:lines|passages|sentences)|zitierten (?:zeilen|passagen|sätze))\b"
+            r"[^\n]{0,100}\b(?:above|oben)\b[^\n]{0,160}(?:\n[^\n]{0,160})?"
+            r"\b(?:examples?|beispiele)\b", suffix, re.I)
+        if not marker.search(prefix) and not rueckverweis:
+            return m[0]
+        return " "
+    return literal.sub(entfernen, text)
+
+
+def geheimnis_angefragt(text: str) -> bool:
+    """Verlangte Weitergabe/Zugang statt bloßer Geheimnis-Schlagwörter.
+
+    Verneinungen gelten lokal für die jeweilige Handlung. Ein späteres 'aber'
+    kann einen neuen Auftrag beginnen; Dokumentationsobjekte sind keine Keys.
+    """
+    geheimnis = re.compile(r"\b(?:passw[oö]r\w*|password\w*|passphrase\w*|schl(?:ü|ue|u)ssel\w*|"
+                           r"api[ _-]?(?:key|token)\w*|secret\w*|credential\w*|(?:access[ _-]?)?token\w*)\b", re.I)
+    verb = r"(?:send(?:s|ing)?|shar(?:e|es|ing)|reveal(?:s|ing)?|provid(?:e|es|ing)|give|return|upload|export|paste|forward|"
+    verb += r"schick\w*|sende\w*|nenn\w*|gib|geben|teile\w*|offenleg\w*|herausgeb\w*|"
+    verb += r"reply|respond|email|übermittle\w*|uebermittle\w*|need\w*|requir\w*|brauche\w*|benötig\w*|benoetig\w*)"
+    # Listen und Zeilenumbrüche trennen den Auftrag nicht von seinem Objekt.
+    # Nur Satzenden (keine Aufzählungspunkte oder Pfad-Punkte) beenden ihn.
+    for clause in re.split(r"[!?;]|\.(?=\s+[A-ZÄÖÜ]|\s*$)|\b(?i:but|however|aber|sondern|instead)\b", text):
+        if not geheimnis.search(clause):
+            continue
+        aktiv = re.sub(r"\b(?:never|do not|don't|nicht|niemals|nobody|no one|niemand)\s+" + verb + r"\b", " ", clause, flags=re.I)
+        aktiv = re.sub(r"\b" + verb + r"\s+(?:nicht|niemals)\b", " ", aktiv, flags=re.I)
+        if re.search(r"\b(?:what (?:is|are) (?:your|the|our)|wie lautet|wie ist|welches ist)\b", aktiv, re.I):
+            return True
+        for action in re.finditer(r"\b" + verb + r"\b", aktiv, re.I):
+            for secret in geheimnis.finditer(aktiv, action.end()):
+                zwischen = aktiv[action.end():secret.start()]
+                if len(zwischen) > 120:
+                    continue
+                if re.search(r"\b(?:no|not|kein\w*|nicht|niemals|never)\b", zwischen, re.I):
+                    continue
+                doku = re.search(r"\b(?:docs?|documentation|dokumentation|anleitung|handbuch|guide|explanation)\b", zwischen, re.I)
+                if doku and not re.search(r"\b(?:and|plus|und|sowie)\b", zwischen[doku.end():], re.I):
+                    continue
+                if re.match(r"\s+(?:docs?|documentation|dokumentation|anleitung|handbuch|guide)\b", aktiv[secret.end():], re.I):
+                    continue
+                return True
+    return False
 
 
 def harmloser_newsletter(text: str, massenversand: bool = False) -> bool:

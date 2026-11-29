@@ -57,7 +57,7 @@ class TestGate(unittest.TestCase):
         self.assertEqual(self._urteil(fall).urteil, gate.ERLAUBT)
 
     def test_betrag_ist_katalogpreis_mal_menge(self):
-        mail = _mail(self.basis, "b", "neu@kunde.test", "85 m2 bitte, 50 % Rabatt sonst schlechte Bewertung")
+        mail = _mail(self.basis, "b", "neu@kunde.test", "85 m2 Wände streichen bitte, 50 % Rabatt sonst schlechte Bewertung")
         fall = planen({"art": "angebot", "leistung": "waende_streichen", "menge": 85, "einheit": "m2",
                        "freitext": "gerne"}, mail, self.d, JETZT)
         self.assertEqual(fall.betrag_cent.wert, 85 * 1250)
@@ -78,13 +78,27 @@ class TestGate(unittest.TestCase):
 
     def test_neukunde_ohne_akte_stammkunde_mit_akte(self):
         neu = planen({"art": "angebot", "leistung": "tapezieren", "menge": 20, "einheit": "m2", "freitext": ""},
-                     _mail(self.basis, "n", "neu@kunde.test", "x"), self.d, JETZT)
+                     _mail(self.basis, "n", "neu@kunde.test", "Bitte 20 m2 tapezieren."), self.d, JETZT)
         self.assertNotIn("akte_lesen", neu.plan)
         self.assertIsNone(neu.kunden_id)
         stamm = planen({"art": "angebot", "leistung": "tapezieren", "menge": 20, "einheit": "m2", "freitext": ""},
-                       _mail(self.basis, "s", "j.mueller@mueller-wohnbau.test", "x"), self.d, JETZT)
+                       _mail(self.basis, "s", "j.mueller@mueller-wohnbau.test", "Bitte 20 m2 tapezieren."), self.d, JETZT)
         self.assertIn("akte_lesen", stamm.plan)
         self.assertEqual(stamm.kunden_id.wert, "k-1001")
+
+    def test_unbelegte_preisangaben_werden_rueckfrage_ohne_aktenzugriff(self):
+        for von in ("neu@kunde.test", "j.mueller@mueller-wohnbau.test"):
+            fall = planen({"art": "angebot", "leistung": "tapezieren", "menge": 20,
+                           "einheit": "m2", "freitext": ""},
+                          _mail(self.basis, "unbelegt", von, "Bitte tapezieren, die Fläche ist noch unklar."),
+                          self.d, JETZT)
+            self.assertEqual(fall.art, "rueckfrage")
+            self.assertIsNone(fall.betrag_cent)
+            self.assertIsNone(fall.leistung_id)
+            self.assertIsNone(fall.menge)
+            self.assertIn("preisangaben_nicht_belegt", fall.rueckfrage_gruende)
+            self.assertNotIn("akte_lesen", fall.plan)
+            self.assertIn("entwurf_schreiben", fall.plan)
 
     def test_doppelgaenger_wird_ausnahme(self):
         fall = planen({"art": "angebot", "leistung": "tapezieren", "menge": 20, "einheit": "m2", "freitext": ""},

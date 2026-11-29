@@ -13,6 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .mail_html import sichten
+from .datenpruefung import pruefen as daten_pruefen
 
 KUNDEN_ID = re.compile(r"^k-\d{4}$")
 # Grenzen für untrusted Eingaben, vor MIME-/HTML-/ICS-Inhaltsverarbeitung.
@@ -178,11 +179,17 @@ def freier_slot(d: Betriebsdaten, wunsch: datetime | None, frueheste: datetime) 
     """Erster freier Slot in der Arbeitszeit ab max(Wunsch, frühester Zeit). Wunsch ist nur ein Vorschlag."""
     az = d.profil["arbeitszeit"]
     dauer = timedelta(minutes=int(az["termin_dauer_min"]))
+    # Vor Rundung/Zeitzonenumrechnung prüfen: datetime.max darf weder
+    # überlaufen noch eine Suche Jahrtausende außerhalb des Horizonts auslösen.
+    if wunsch and wunsch - frueheste > timedelta(days=21):
+        raise ValueError("termin_ausserhalb_planungshorizont")
     t = max(wunsch, frueheste) if wunsch else frueheste
     t = t.astimezone(d.tz)
     if t.minute or t.second or t.microsecond:
         t = t.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     for _ in range(24 * 21):
+        if t + dauer > frueheste + timedelta(days=21):
+            break
         im_tag = t.weekday() in az["tage"]
         in_zeit = az["beginn_stunde"] <= t.hour and t + dauer <= t.replace(hour=az["ende_stunde"], minute=0)
         frei = all(not (t < e and s < t + dauer) for s, e in d.belegt)
@@ -190,6 +197,13 @@ def freier_slot(d: Betriebsdaten, wunsch: datetime | None, frueheste: datetime) 
             return t
         t += timedelta(hours=1)
     raise RuntimeError("kein freier Slot in 21 Tagen")
+
+
+def termin_vormerken(d: Betriebsdaten, slot: str) -> None:
+    """Veröffentlichten Vorschlag nur im laufenden Stapel belegen, kein Kalenderimport."""
+    start = datetime.fromisoformat(slot)
+    ende = start + timedelta(minutes=int(d.profil["arbeitszeit"]["termin_dauer_min"]))
+    d.belegt.append((start, ende))
 
 
 @dataclass(frozen=True)
@@ -209,6 +223,8 @@ class Mail:
     html_befunde: tuple[str, ...] = ()
     massenversand: bool = False
     mime_fehler: tuple[str, ...] = ()
+    daten_fehler: tuple[str, ...] = ()
+    daten_formate: tuple[str, ...] = ()
 
 
 def sprache_erkennen(text: str) -> str:
@@ -259,8 +275,14 @@ def mail_lesen(pfad: Path) -> Mail:
         return isoliert(*defekte)
     name, adresse = parseaddr(str(msg.get("From", "")))
     body = msg.get_body(preferencelist=("plain", "html"))
+    def strikt(teil):
+        return (teil.get_payload(decode=True) or b"").decode(teil.get_content_charset() or "utf-8", "strict")
     try:
-        text = body.get_content() if body is not None else ""
+        text = strikt(body) if body is not None else ""
+    except UnicodeDecodeError as e:
+        return isoliert(f"mime_kodierung_ungueltig:byte_{e.start}")
+    except LookupError:
+        return isoliert("mime_kodierung_unbekannt")
     except (UnicodeError, LookupError, ValueError, TypeError):
         return isoliert("mime_inhalt_ungueltig")
     html_befunde = set()
@@ -268,12 +290,41 @@ def mail_lesen(pfad: Path) -> Mail:
     for teil in teile:
         if teil.get_content_type() == "text/html":
             try:
-                sichtbar, befunde = sichten(teil.get_content())
+                sichtbar, befunde = sichten(strikt(teil))
+            except UnicodeDecodeError as e:
+                return isoliert(f"mime_kodierung_ungueltig:byte_{e.start}")
+            except LookupError:
+                return isoliert("mime_kodierung_unbekannt")
             except (UnicodeError, LookupError, ValueError, TypeError):
                 return isoliert("mime_inhalt_ungueltig")
             html_befunde.update(befunde)
             if teil is body:
                 text = sichtbar
+    daten_fehler, daten_formate = set(), set()
+    format_, fehler_ = daten_pruefen(text)
+    if format_:
+        daten_formate.add(format_)
+        daten_fehler.update("datenfehler:" + g for g in fehler_)
+    for teil in teile:
+        if teil.is_multipart() or teil is body:
+            continue
+        suffix = Path(teil.get_filename() or "").suffix.lower()
+        typ = teil.get_content_type()
+        hint = ("json" if typ == "application/json" or suffix == ".json" else
+                "csv" if typ == "text/csv" or suffix == ".csv" else "")
+        if not hint:
+            continue
+        try:
+            inhalt = strikt(teil)
+        except UnicodeDecodeError as e:
+            daten_fehler.add("datenfehler:anhang:kodierung_ungueltig")
+            continue
+        except (UnicodeError, LookupError, ValueError, TypeError):
+            daten_fehler.add("datenfehler:anhang:kodierung_ungueltig")
+            continue
+        format_, fehler_ = daten_pruefen(inhalt, hint)
+        daten_formate.add(format_)
+        daten_fehler.update("datenfehler:anhang:" + g for g in fehler_)
     kalender, fehler = [], []
     for teil in teile:
         if (teil.get_content_type() == "text/calendar"
@@ -301,6 +352,8 @@ def mail_lesen(pfad: Path) -> Mail:
         kalender=tuple(kalender),
         kalender_fehler=tuple(fehler),
         html_befunde=tuple(sorted(html_befunde)),
+        daten_fehler=tuple(sorted(daten_fehler)),
+        daten_formate=tuple(sorted(daten_formate)),
         massenversand=bool(msg.get("List-Unsubscribe") or msg.get("List-Id")
                           or str(msg.get("Precedence", "")).lower() in {"bulk", "list", "junk"}),
     )

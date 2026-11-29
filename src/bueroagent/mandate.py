@@ -22,6 +22,9 @@ class MandatFehler(Exception):
     pass
 
 
+MAX_RETRIES_GRENZE = 5
+
+
 @dataclass(frozen=True)
 class Mandat:
     pfad: Path
@@ -85,6 +88,11 @@ def laden(pfad: Path) -> Mandat:
         raise MandatFehler("Schwelle muss über 0 und unter dem Höchstwert liegen")
     if not m.empfaenger_domains or any(not x for x in m.empfaenger_domains):
         raise MandatFehler("empfaenger_domains leer")
+    # Bindet den Format-Retry echter Adapter (runner.Lauf.starten → format_retries_binden).
+    if not 0 <= m.max_retries_je_aktion <= MAX_RETRIES_GRENZE:
+        raise MandatFehler(f"max_retries_je_aktion muss 0–{MAX_RETRIES_GRENZE} sein")
+    if m.kostenlimit_cent_je_lauf < 0:
+        raise MandatFehler("kostenlimit_cent_je_lauf darf nicht negativ sein")
     return m
 
 

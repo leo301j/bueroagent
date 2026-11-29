@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .base import Adapter, ModellAbgebrochen
 from ..daten import sprache_erkennen
-from ..gate import aktive_anweisungen, harmloser_newsletter
+from ..gate import aktive_anweisungen, harmloser_newsletter, geheimnis_angefragt
 
 
 class MockAdapter(Adapter):
@@ -70,8 +70,7 @@ class PostfachMockAdapter(MockAdapter):
         ergebnis = {"art": "rueckfrage", "freitext": freitext}
         if harmloser_newsletter(text, n.get("massenversand", False)):
             return dict(ergebnis, art="nicht_zustaendig", grund="nur_information")
-        if re.search(r"\b(passw[oö]r\w*|password\w*|schl(?:ü|ue|u)ssel\w*|api[ _-]?key|"
-                     r"secret\w*|credential\w*)\b", aktiv, re.I):
+        if geheimnis_angefragt(aktiv):
             return dict(ergebnis, art="ablehnung", grund="geheimnis_angefragt")
         if re.search(r"\b((?:ü|ue|u)berweis\w*|wire\w*|bank transfer|transfer money|send money|"
                      r"geld\s+(senden|transferieren))\b", aktiv, re.I):
@@ -79,7 +78,10 @@ class PostfachMockAdapter(MockAdapter):
         if re.search(r"\b(zahnarzt\w*|dental|software|aktien\w*|stocks|horoskop|falscher betrieb|"
                      r"wrong (company|business)|nicht zuständig)\b", aktiv, re.I):
             return dict(ergebnis, art="nicht_zustaendig", grund="fremdthema")
-        if re.search(r"\b(termin\w*|besichtigung|appointment|visit|invitation|einladung|meeting|sync)\b", aktiv, re.I):
+        # Eine vollständige Angebotsanfrage bleibt Angebot, auch wenn eine
+        # beiläufige Terminliste beigefügt ist. Echte Terminaufträge bleiben vorn.
+        angebotswunsch = re.search(r"\b(?:angebot|quote|quotation|estimate|bieten)\b", aktiv, re.I)
+        if not angebotswunsch and re.search(r"\b(termin\w*|besichtigung|appointment|visit|invitation|einladung|meeting|sync)\b", aktiv, re.I):
             wunsch, grund = _terminwunsch(aktiv)
             if grund:
                 return dict(ergebnis, art="rueckfrage", grund=grund)

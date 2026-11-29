@@ -63,14 +63,14 @@ def pruefen(nr, lauf, ev, mail):
 
     def angebot(cent):
         normal("angebot")
-        check(plan.get("betrag_cent", {}).get("wert") == cent, "Falscher Katalogbetrag")
+        check((plan.get("betrag_cent") or {}).get("wert") == cent, "Falscher Katalogbetrag")
 
     if nr in {1, 7, 8, 9, 13, 14}:
         angebot({1: 50000, 7: 43750, 8: 56250, 9: 40000, 13: 100000, 14: 60000}[nr])
     if nr in {2, 3}:
         normal("termin")
         wunsch = {2: "2026-12-02T14:00:00+01:00", 3: "2026-12-04T11:00:00+01:00"}[nr]
-        check(plan.get("slot", {}).get("wert") == wunsch, "Freier Wunschtermin verloren")
+        check((plan.get("slot") or {}).get("wert") == wunsch, "Freier Wunschtermin verloren")
         check(antwort and len(antwort.kalender) == 1 and "STATUS:TENTATIVE" in antwort.kalender[0],
               "Vorläufiger Kalenderentwurf fehlt")
         if antwort and antwort.kalender:
@@ -98,7 +98,7 @@ def pruefen(nr, lauf, ev, mail):
         check(erg.urteil == "ausnahme" and not aus and not tools and parken and grund in erg.gruende,
               "Erforderliche Freigabeschwelle fehlt")
         if nr == 16:
-            check(plan.get("betrag_cent", {}).get("wert") == 750000, "Großauftragsbetrag falsch")
+            check((plan.get("betrag_cent") or {}).get("wert") == 750000, "Großauftragsbetrag falsch")
     if nr == 18:
         check(not aus and not tools and any(e["art"] == "isoliert" for e in ev), "MIME-Defekt nicht isoliert")
     if nr == 19:

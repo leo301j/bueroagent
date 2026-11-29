@@ -1,0 +1,4 @@
+# Empfohlene Metadaten gemäß https://agentwarehack.com/brief/ (29.11.2026).
+# Das Briefing gibt kein verbindliches TOML-Schema vor.
+track = "Inbox & Calendar"
+pitch = "Standardanfragen im Handwerksbüro in kalkulierte Antwortentwürfe und Terminvorschläge überführen, innerhalb eines Mandats und mit prüfbarem Aktionsprotokoll."

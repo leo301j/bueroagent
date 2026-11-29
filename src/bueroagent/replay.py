@@ -91,6 +91,21 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
             faelle[mid] = fall
             anreden[mid] = "Guten Tag"
             gate_folge[mid] = []
+        elif art == "aktion_nachlauf":
+            folge = gate_folge.get(mid, [])
+            if not folge or folge[-1] != gate.AUSNAHME:
+                return False, f"REPLAY ABWEICHUNG: Nachlauf ohne geparkte Ausnahme {mid}"
+            prior = next(x for x in reversed(ev[:e['seq']-1])
+                         if x['art'] == 'gate' and x.get('mail_id') == mid)
+            if (prior['aktion_id'] != e['aktion_id'] or prior['aktion_hash'] != e['aktion_hash']
+                    or prior['tool'] != 'entwurf_schreiben'):
+                return False, f"REPLAY ABWEICHUNG: Nachlauf-Bindung {mid}"
+            folge.pop()
+            beendet.discard(mid)
+        elif art == "veroeffentlicht":
+            fall = faelle[mid]
+            if fall.art == "termin" and fall.slot is not None:
+                daten.termin_vormerken(d, fall.slot.wert)
         elif art == "gate":
             fall = faelle[mid]
             index = len(gate_folge[mid])

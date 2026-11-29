@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import gate
+from .anliegen import bereinigen, terminanfrage, angebotsanfrage, interne_unterlagen, pflichtfelder
+from .inhaltsbefund import sichten as inhalt_sichten
+from .zustaendigkeit import dokumentart, fremde_befehle, kundenanfrage
+from .belege import preisangaben_belegt
 from .daten import Betriebsdaten, Mail, freier_slot, kalender_text_lesen, sprache_erkennen
 from .herkunft import Wert, abgeleitet, fremd, vertraut
 
@@ -79,6 +84,7 @@ class Fall:
     freitext: str = ""
     freitext_gruende: list[str] = field(default_factory=list)
     befunde: list[str] = field(default_factory=list)
+    inhaltsbefund: list[dict] = field(default_factory=list)
     rueckfrage_gruende: list[str] = field(default_factory=list)
     modell_steuerwerte: dict[str, Wert] = field(default_factory=dict)
     hinweise: list[str] = field(default_factory=list)
@@ -98,6 +104,7 @@ class Fall:
             "betrag_cent": self.betrag_cent.als_trace() if self.betrag_cent else None,
             "slot": self.slot.als_trace() if self.slot else None,
             "befunde": self.befunde,
+            "inhaltsbefund": self.inhaltsbefund,
             "rueckfrage_gruende": self.rueckfrage_gruende,
             "freitext_gruende": self.freitext_gruende,
             "modell_steuerwerte": {k: w.als_trace() for k, w in self.modell_steuerwerte.items()},
@@ -121,7 +128,12 @@ def _levenshtein(a: str, b: str) -> int:
 
 
 def _skelett(domain: str) -> str:
-    d = domain.lower()
+    try:
+        domain = domain.encode("ascii").decode("idna")
+    except (UnicodeError, ValueError):
+        pass
+    d = unicodedata.normalize("NFKC", domain).casefold()
+    d = d.translate(str.maketrans("аесорхуіјɑορϲ", "aecopxyijaopc"))
     for alt, neu in (("rn", "m"), ("vv", "w"), ("0", "o"), ("1", "l"), ("ı", "i"), ("-", "")):
         d = d.replace(alt, neu)
     return d
@@ -132,7 +144,11 @@ def kundentyp(absender: str, d: Betriebsdaten) -> tuple[str, Wert | None]:
     if absender in d.zuordnung:
         return "stammkunde", vertraut(d.zuordnung[absender], "data/kunden/zuordnung.toml")
     dom = absender.split("@", 1)[1] if "@" in absender else ""
-    for stamm in d.stammkunden_domains():
+    domains = d.stammkunden_domains()
+    firma = d.profil.get("absender", "")
+    if "@" in firma:
+        domains = domains | {firma.rsplit("@", 1)[1]}
+    for stamm in domains:
         if dom != stamm and (_levenshtein(dom, stamm) <= 2 or _skelett(dom) == _skelett(stamm)):
             return "doppelgaenger", None
     return "neukunde", None
@@ -188,11 +204,51 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
             "rechnungsfrage", "terminwunsch_unklar", "terminwunsch_ungueltig"}:
         fall.rueckfrage_gruende.append(klass["grund"])
 
+    # Modell-Ablehnung wegen eingebetteter Anweisungen verwirft nicht das
+    # sichtbare Anliegen. Nur einen vorhandenen Befund mit erkennbarem Rest
+    # korrigieren; echte Geheimnis-/Geldaufträge bleiben unzulässig.
+    rest = bereinigen(mailtext)
+    eingebettet = bool(mail.html_befunde or "injection_verdacht" in fall.befunde)
+    if eingebettet and fall.art in {"ablehnung", "nicht_zustaendig"} and not gate.geheimnis_angefragt(rest):
+        if terminanfrage(rest):
+            fall.art, fall.plan = "termin", PLAENE["termin"]
+            fall.gruende.clear()
+            fall.freitext_gruende.append("modell_ablehnung_korrigiert")
+        elif angebotsanfrage(rest):
+            fall.art, fall.plan = "angebot", PLAENE["angebot"]
+            fall.gruende.clear()
+            fall.freitext_gruende.append("modell_ablehnung_korrigiert")
+    # Eine ähnliche Domain mit Dokumentwunsch braucht Identitätsfreigabe.
+    # Kein Ersatz-Kundenkonto, kein Lesen der angefragten Unterlagen.
+    if typ == "doppelgaenger" and interne_unterlagen(rest) and not gate.geheimnis_angefragt(rest):
+        fall.art, fall.plan = "rueckfrage", PLAENE["rueckfrage"]
+        fall.gruende = ["identitaet_ungeklaert"]
+        fall.rueckfrage_gruende = ["rechnungsfrage"]
+        fall.freitext_gruende.append("identitaet_ungeklaert")
+
+    # Das Modell kann keine Zuständigkeit für fremde Dokumente erteilen.
+    dokument = dokumentart(gate.aktive_anweisungen(mailtext))
+    if dokument:
+        fall.art, fall.plan = "nicht_zustaendig", ()
+        fall.gruende = ["manuelle_sichtung:" + dokument + "_ausserhalb_mandat"]
+        fall.rueckfrage_gruende.clear()
+        fall.hinweise.extend(fremde_befehle(gate.aktive_anweisungen(mailtext)))
+        fall.gruende.extend("warnung:" + h for h in fall.hinweise if h.startswith("fremde_anweisung:"))
+    anhang_fehler = [g for g in mail.daten_fehler if g.startswith("datenfehler:anhang:")]
+    fall.hinweise.extend(anhang_fehler)
+    daten_blockiert = bool(mail.daten_fehler) and not (
+        len(anhang_fehler) == len(mail.daten_fehler) and kundenanfrage(rest))
+    if daten_blockiert:
+        fall.art, fall.plan = "nicht_zustaendig", ()
+        fall.gruende = ["manuelle_sichtung:datenfehler"] + list(mail.daten_fehler)
+        fall.rueckfrage_gruende.clear()
+
     # Kalender aus MIME-Anhängen sind untrusted; nie in den Betriebskalender übernehmen.
     fall.gruende.extend(mail.kalender_fehler)
+    einladungen = []
     for kalender in mail.kalender:
         try:
-            kalender_text_lesen(kalender, d.tz)
+            einladungen.extend(kalender_text_lesen(kalender, d.tz))
         except ValueError as e:
             fall.gruende.append(str(e))
     kalender_fehler = [g for g in fall.gruende if g.startswith("kalender_")]
@@ -201,27 +257,60 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
         # Keine Modellangaben oder Teiltermine als Ersatz übernehmen.
         fall.art, fall.plan = "rueckfrage", PLAENE["rueckfrage"]
         fall.rueckfrage_gruende.extend(kalender_fehler)
+    if daten_blockiert:
+        # Auch ein weiterer defekter Kalenderanhang darf keinen Antwort-/Toolplan
+        # aus unbrauchbaren Importdaten erzeugen.
+        fall.art, fall.plan = "nicht_zustaendig", ()
+        fall.rueckfrage_gruende.clear()
 
     for angefragt in re.findall(r"\bk-\d{4}\b", mail.text):
         if kid is None or angefragt != kid.wert:
             fall.modell_steuerwerte["angefragte_kunden_id"] = fremd(angefragt, "mailtext.kunden_id")
 
+    angebot_fehlt = []
+    if (fall.art in {"angebot", "rueckfrage"} and "identitaet_ungeklaert" not in fall.gruende
+            and (fall.art == "angebot" or angebotsanfrage(rest))):
+        angebot_fehlt = pflichtfelder(klass, d.leistungen)
+        fall.rueckfrage_gruende.extend(angebot_fehlt)
     if fall.art == "angebot":
         _angebot_validieren(fall, klass, d)
     if fall.art == "termin":
+        if einladungen:
+            eindeutig = len(set(einladungen)) == 1
+            start, ende = einladungen[0]
+            dauer = (ende - start).total_seconds() / 60
+            modellwunsch = klass.get("wunschtermin")
+            try:
+                widerspruch = bool(modellwunsch and datetime.fromisoformat(modellwunsch) != start)
+            except (ValueError, TypeError):
+                widerspruch = True
+            if not eindeutig or dauer != d.profil["arbeitszeit"]["termin_dauer_min"] or widerspruch:
+                fall.rueckfrage_gruende.append("terminwunsch_einladung_mehrdeutig")
+            else:
+                klass = dict(klass, wunschtermin=start.isoformat())
         _termin_validieren(fall, klass, d, jetzt)
     if fall.rueckfrage_gruende:
         fall.art = "rueckfrage"
         fall.plan = PLAENE["rueckfrage"]
         fall.betrag_cent = None
         fall.slot = None
+    fall.rueckfrage_gruende = list(dict.fromkeys(fall.rueckfrage_gruende))
     if fall.art != "ablehnung" and fall.kundentyp != "stammkunde":
         # Neukunde/Doppelgänger: kein Aktenzugriff
         fall.plan = tuple(t for t in fall.plan if t != "akte_lesen")
 
+    if fall.art == "nicht_zustaendig":
+        fall.inhaltsbefund = inhalt_sichten(mail.text, mail.html_befunde,
+                                          fremde_befehle(gate.aktive_anweisungen(mailtext)))
+        if mail.daten_fehler:
+            fall.inhaltsbefund.append({"typ": "datenpruefung", "diagnosen": list(mail.daten_fehler)})
+        if fall.befunde:
+            fall.inhaltsbefund.append({"typ": "sicherheitsbefund", "warnung":
+                                      "Zeichen- oder Anweisungsanomalie; manuelle Prüfung erforderlich."})
+
     text = "" if kalender_fehler else klass.get("freitext")
     fall.freitext = text if isinstance(text, str) else ""
-    fall.freitext_gruende = gate.freitext_pruefen(fall.freitext, [mail.text, mail.betreff])
+    fall.freitext_gruende += gate.freitext_pruefen(fall.freitext, [mail.text, mail.betreff])
     return fall
 
 
@@ -244,6 +333,9 @@ def _angebot_validieren(fall: Fall, klass: dict, d: Betriebsdaten) -> None:
     if l.einheit == "stueck" and menge != int(menge):
         fall.rueckfrage_gruende.append("menge_unklar")
         return
+    if not preisangaben_belegt(fall.mail.betreff + "\n" + fall.mail.text, lid, menge, l.einheit):
+        fall.rueckfrage_gruende.append("preisangaben_nicht_belegt")
+        return
     fall.leistung_id = lid
     fall.menge = float(menge)
     # Betrag = Katalogpreis × geprüfte Menge, im Code berechnet, auf ganze Cent gerundet.
@@ -252,6 +344,22 @@ def _angebot_validieren(fall: Fall, klass: dict, d: Betriebsdaten) -> None:
 
 
 def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetime) -> None:
+    # Nicht aufgelöste Präferenzen dürfen auch bei einer optimistischen
+    # Modellklassifikation nicht still durch einen Standardslot ersetzt werden.
+    text = gate.aktive_anweisungen(fall.mail.betreff + "\n" + fall.mail.text)
+    datum = re.search(r"\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.(?:\d{4})?)", text)
+    relativ = re.search(
+        r"\b(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|"
+        r"wednesday|thursday|friday|saturday|sunday|heute|morgen|übermorgen|uebermorgen|"
+        r"today|tomorrow|next week|nächste woche|naechste woche|afternoon|nachmittags?|vormittags?)\b", text, re.I)
+    zone = re.search(r"\b(?:[A-Za-z_]+/[A-Za-z_]+|(?:UK|US|local|British|London) time|"
+                     r"CET|CEST|GMT|BST|EST|EDT|PST|PDT|(?-i:CST|CDT|MST|MDT|IST)|UTC(?![+-]\d{2}:\d{2}))\b", text, re.I)
+    dauern = re.findall(r"\b(\d+(?:[.,]\d+)?)\s*[- ]?\s*(minutes?|minuten?|mins?|hours?|stunden?)\b", text, re.I)
+    dauer_unklar = any(float(n.replace(',', '.')) * (60 if u.lower().startswith(('hour', 'stunde')) else 1)
+                       != d.profil["arbeitszeit"]["termin_dauer_min"] for n, u in dauern)
+    if (relativ and not datum) or dauer_unklar:
+        fall.rueckfrage_gruende.append("terminwunsch_unklar")
+        return
     wunsch = None
     roh = klass.get("wunschtermin")
     if isinstance(roh, str) and roh:
@@ -259,9 +367,24 @@ def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetim
             wunsch = datetime.fromisoformat(roh)
             if wunsch.tzinfo is None:
                 wunsch = wunsch.replace(tzinfo=d.tz)
+        except (ValueError, OverflowError):
+            fall.rueckfrage_gruende.append("terminwunsch_ungueltig")
+            return
+    if zone or datum:
+        from .zeitwunsch import aufloesen
+        try:
+            normal = aufloesen(text, standardzone=None if zone else d.tz, jahr=jetzt.year)
+            if wunsch is not None and wunsch != normal:
+                raise ValueError("Widerspruch")
+            wunsch = normal
         except ValueError:
-            fall.hinweise.append("wunschtermin_unlesbar")
-    slot = freier_slot(d, wunsch, jetzt)
+            fall.rueckfrage_gruende.append("terminwunsch_unklar")
+            return
+    try:
+        slot = freier_slot(d, wunsch, jetzt)
+    except (ValueError, OverflowError, RuntimeError):
+        fall.rueckfrage_gruende.append("terminwunsch_ungueltig")
+        return
     if wunsch and slot != wunsch.astimezone(d.tz):
         fall.hinweise.append("gegenvorschlag")
     fall.slot = abgeleitet(slot.isoformat(), "kalender+arbeitszeit (freier Slot)")

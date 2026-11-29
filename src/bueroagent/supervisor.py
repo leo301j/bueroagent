@@ -45,6 +45,7 @@ class Supervisor:
         self._idempotenz: set[str] = set()  # nur im Speicher: über Neustarts hinweg nicht (WP2, SAFETY.md)
         self._gepruefte_bytes: bytes = b""
         self.latch_seq: int | None = None
+        self.latch_fehler: list[str] = []
         self.stopped_datei = self.lauf_dir / "STOPPED"
         self.ausgang.mkdir(parents=True, exist_ok=True)
 
@@ -60,9 +61,17 @@ class Supervisor:
             if self._latch:
                 return False
             self._latch = True
-            self.stopped_datei.write_text(f"grund={grund}\nzeit={self.uhr.jetzt().isoformat()}\n", encoding="utf-8")
-            e = self.trace.log("latch_gesetzt", grund=grund)
-            self.latch_seq = e["seq"]
+            # Der sicherheitswirksame Speicher-Latch steht zuerst. Fehlendes
+            # Audit oder volle Platte dürfen weder Abbruch noch Sperre verhindern.
+            try:
+                self.stopped_datei.write_text(f"grund={grund}\nzeit={self.uhr.jetzt().isoformat()}\n", encoding="utf-8")
+            except Exception as e:
+                self.latch_fehler.append("STOPPED:" + type(e).__name__)
+            try:
+                e = self.trace.log("latch_gesetzt", grund=grund)
+                self.latch_seq = e["seq"]
+            except Exception as e:
+                self.latch_fehler.append("latch_gesetzt:" + type(e).__name__)
             return True
 
     def pruefe_nicht_gestoppt(self) -> None:

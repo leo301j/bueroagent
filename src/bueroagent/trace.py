@@ -71,6 +71,13 @@ class Trace:
         self._geschlossen = False
 
     def _auffrischen(self) -> None:
+        anker = self.pfad.parent / "ANKER.txt"
+        # Unter derselben Prozesssperre prüfen, bevor ein bestehender Stand
+        # übernommen oder ein Anker ersetzt wird. Ein gültiger Präfix reicht nicht.
+        if self._seq or anker.exists() or (self.pfad.exists() and self.pfad.stat().st_size):
+            ok, meldung = verify(self.pfad, anker)
+            if not ok:
+                raise ValueError(meldung)
         self.ereignisse = lesen(self.pfad) if self.pfad.exists() else []
         if self.ereignisse:
             self._seq = self.ereignisse[-1]["seq"]

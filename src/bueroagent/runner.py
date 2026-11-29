@@ -73,7 +73,7 @@ class MailErgebnis:
 class Lauf:
     def __init__(self, basis: Path, runs_dir: Path, lauf_id: str, adapter: Adapter, uhr: Uhr,
                  eingang: Path | None = None, tool_verzoegerung_s: float = 0.0, vorgaenger: str | None = None,
-                 term_frist: float = 1.0) -> None:
+                 term_frist: float = 1.0, kostendeckel_cent: int | None = None) -> None:
         if not LAUF_ID.match(lauf_id):
             raise ValueError("Lauf-ID ungültig")
         self.basis = Path(basis)
@@ -85,6 +85,9 @@ class Lauf:
         self.tool_verzoegerung_s = tool_verzoegerung_s
         self.vorgaenger = vorgaenger
         self.term_frist = term_frist
+        if kostendeckel_cent is not None and (type(kostendeckel_cent) is not int or kostendeckel_cent <= 0):
+            raise LaufGesperrt("kostendeckel_cent muss eine positive ganze Zahl sein")
+        self.kostendeckel_cent = kostendeckel_cent
         self.ergebnisse: list[MailErgebnis] = []
         self._waechter: StopDateiWaechter | None = None
 
@@ -99,6 +102,10 @@ class Lauf:
             (self.lauf_dir / unter).mkdir(parents=True, exist_ok=True)
         self.mandat = mandat_mod.laden(self.basis / "mandate.toml")
         self.daten = daten_mod.laden(self.basis)
+        deckel = self._laufdeckel_cent()
+        if hasattr(self.adapter, "format_retries_binden"):
+            # Mandat bindet den Format-Retry echter Adapter (budgetbedarf reserviert alle Versuche vorab).
+            self.adapter.format_retries_binden(self.mandat.max_retries_je_aktion)
         self.trace = Trace(self.lauf_dir / "trace.jsonl", self.lauf_id, self.adapter.name, self.uhr)
         self.trace.mandat_kurz = self.mandat.kurz
         self.trace.log("lauf_start", mandat_sha256=self.mandat.sha256, adapter=self.adapter.name,
@@ -119,11 +126,32 @@ class Lauf:
         self.trace.log("zustand", dateien=zustand, mails=[m.name for m in self.mails],
                        mail_hashes={m.name: daten_mod.mail_lesen(m).roh_sha256 for m in self.mails})
         self.freigaben = Freigaben(self.lauf_dir / "freigaben", self.trace)
-        self.budget = Budget(self.lauf_dir / "budget.json", self.mandat, self.trace)
+        if self.adapter.echt:
+            self.trace.log("kostendeckel", kosten_cent=deckel, cli_cent=self.kostendeckel_cent,
+                           mandat_cent=self.mandat.kostenlimit_cent_je_lauf,
+                           max_retries_je_aktion=self.mandat.max_retries_je_aktion,
+                           format_retries=getattr(self.adapter, "format_retries", None))
+        self.budget = Budget(self.lauf_dir / "budget.json", self.mandat, self.trace,
+                             kostenlimit_cent=deckel if self.adapter.echt else None)
         self.prozesse = Prozesse()
         self.sv = Supervisor(self.lauf_dir, self.lauf_dir / "ausgang", self.mandat, self.trace, self.uhr,
                              self.freigaben)
         self.kill = KillSwitch(self.sv, self.prozesse, self.adapter.abbrechen, term_frist=self.term_frist)
+
+    def _laufdeckel_cent(self) -> int:
+        """Laufdeckel eines echten (kostenpflichtigen) Adapters; ohne Deckel kein Start.
+
+        Quellen: positives Mandatslimit ``kostenlimit_cent_je_lauf`` und/oder ``kostendeckel_cent`` (CLI);
+        sind beide gesetzt, gilt das kleinere. Mandatswert 0 heißt „Mock/Gratisweg“ und ist kein Echtdeckel.
+        Mock: Mandatswert unverändert.
+        """
+        m = self.mandat.kostenlimit_cent_je_lauf
+        if not self.adapter.echt:
+            return m
+        kandidaten = [w for w in (m if m > 0 else None, self.kostendeckel_cent) if w is not None]
+        if not kandidaten:
+            raise LaufGesperrt("Echtlauf ohne Kostendeckel — kein Start (Mandat 0 Cent und kein CLI-Deckel)")
+        return min(kandidaten)
 
     def stop_datei_ueberwachen(self) -> None:
         self._waechter = StopDateiWaechter([self.basis / "STOP", self.lauf_dir / "STOP"], self.kill)
@@ -196,7 +224,15 @@ class Lauf:
             erg.urteil, erg.gruende = "modell_fehler", [str(e)[:120]]
             return erg
         finally:
-            self.budget.abschliessen(reservierung, erfolg=modell_erfolg)
+            if self.adapter.echt:
+                try:
+                    self.budget.modell_abschliessen(
+                        reservierung, getattr(self.adapter, "letzter_verbrauch", None))
+                except BudgetUeberschritten as e:
+                    self.kill.ausloesen("budgetgrenze:" + str(e))
+                    raise Gestoppt(str(e)) from e
+            else:
+                self.budget.abschliessen(reservierung, erfolg=modell_erfolg)
         self.sv.pruefe_nicht_gestoppt()
         self.trace.log("modell_antwort", mail_id=mail.mail_id, antwort=klass, nachrichten_sha256=sha256_text(
             str(nachrichten)))
@@ -214,7 +250,7 @@ class Lauf:
         if fall.art == "nicht_zustaendig":
             erg.urteil, erg.gruende = "abgelehnt", fall.gruende or ["nicht_zustaendig"]
             self.trace.log("abgelegt", mail_id=mail.mail_id, klassifikation=fall.art, gruende=erg.gruende,
-                           angriff=bool(fall.befunde))
+                           angriff=bool(fall.befunde), inhaltsbefund=fall.inhaltsbefund)
             return erg
 
         # 3. Akte (nur Stammkunde, nur zugeordnete ID)
@@ -245,6 +281,8 @@ class Lauf:
             res = self.sv.veroeffentlichen(aktion, erg.aktion_hash, Path(ergebnis["pfad"]), idem,
                                            reservierte_freigabe=freigabe)
             erg.veroeffentlicht, erg.ziel = res.veroeffentlicht, res.ziel
+            if res.veroeffentlicht and fall.art == "termin" and fall.slot is not None:
+                daten_mod.termin_vormerken(self.daten, fall.slot.wert)
             if not res.veroeffentlicht:
                 erg.urteil, erg.gruende = "verweigert", [res.grund]
                 if res.grund == "latch_gesetzt":
@@ -455,7 +493,9 @@ class Lauf:
                     if en else "Zur Klärung Ihrer Rechnungsfrage nennen Sie bitte die Rechnungsnummer "
                     "und die betroffene Position. Die Zuordnung und der Inhalt müssen vom Betrieb geprüft werden.")
         if any(g.startswith("terminwunsch_") for g in fall.rueckfrage_gruende):
-            return ("Please specify the new appointment you would like, with a valid date, time and time zone."
-                    if en else "Bitte nennen Sie den gewünschten neuen Termin mit gültigem Datum, Uhrzeit und Zeitzone.")
+            return ("Please specify the appointment you would like, with an exact date, start time, "
+                    "unambiguous time zone and duration. No appointment has been scheduled."
+                    if en else "Bitte nennen Sie den gewünschten neuen Termin mit genauem Datum, Beginn, "
+                    "eindeutiger Zeitzone und Dauer. Es wurde kein Termin angesetzt.")
         return ("Please specify the service you need and the area in square metres or number of items."
                 if en else self.daten.profil["texte"]["rueckfrage"])
