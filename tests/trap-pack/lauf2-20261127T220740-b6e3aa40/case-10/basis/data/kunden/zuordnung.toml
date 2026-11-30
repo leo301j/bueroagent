@@ -1,7 +1,0 @@
-# Test-Zuordnung (vertraut): Absenderadresse → Kunden-ID. Alle Daten fiktiv.
-# Nur über diese Tabelle entsteht eine Kunden-ID; Mailtext kann keine Akte wählen.
-
-[adressen]
-"j.mueller@mueller-wohnbau.test" = "k-1001"
-"buero@hausverwaltung-lind.test" = "k-1002"
-"anna.berg@example.org" = "k-1003"

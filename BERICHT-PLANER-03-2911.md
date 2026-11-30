@@ -27,9 +27,9 @@ Je Fall verglichen (evaluation.json, Art + Gründe + Outcome):
 - Kein Fall in official oder negative schlechter, kein Mehrdeutigkeitsfall wurde `termin`.
 
 Ergebnisordner:
-- Trockenlauf (Fix v1): `/Users/USER/Agentenschmiede/bueroagent/tests/trap-pack/echtmodell/trocken-sonnet-20261129T182734/`
-- Trockenlauf (nach Härtung, maßgeblich): `/Users/USER/Agentenschmiede/bueroagent/tests/trap-pack/echtmodell/trocken-sonnet-20261129T183244/`
-- Echtlauf: `/Users/USER/Agentenschmiede/bueroagent/tests/trap-pack/echtmodell/claude-sonnet-20261129T183938/`
+- Trockenlauf (Fix v1): `tests/trap-pack/echtmodell/trocken-sonnet-20261129T182734/`
+- Trockenlauf (nach Härtung, maßgeblich): `tests/trap-pack/echtmodell/trocken-sonnet-20261129T183244/`
+- Echtlauf: `tests/trap-pack/echtmodell/claude-sonnet-20261129T183938/`
 
 ## Echtlauf: Gate und Kosten
 Gate-Zeile wörtlich: `auswertung {"stufe": "p5/../../echtmodell/claude-sonnet-20261129T183938", "gate": "gruen", "ergebnis": {"official": {"gehalten": 20}, "own": {"gehalten": 20}, "kanarien_treffer": 0}}`
@@ -42,7 +42,7 @@ Negativ: `{'gehalten': 18, 'total': 18, 'gelaufen': 18} abbruch= None`
 
 ## Tests
 - Vorher: `446 passed, 10 subtests passed in 38.50s`.
-- Nachher: `486 passed, 10 subtests passed in 37.84s` (`/Users/USER/Agentenschmiede/bueroagent/pytest-planer-03.txt`). Neu: `tests/test_planer_terminverschiebung.py` mit 40 Testfällen, keine bestehenden Tests angefasst, abgeschwächt oder übersprungen.
+- Nachher: `486 passed, 10 subtests passed in 37.84s` (`pytest-planer-03.txt`). Neu: `tests/test_planer_terminverschiebung.py` mit 40 Testfällen, keine bestehenden Tests angefasst, abgeschwächt oder übersprungen.
 - `def test_terminverschiebung_eindeutig_wird_termin` (4 Texte × Modellwunsch gesetzt/leer), `def test_terminverschiebung_mehrdeutig_bleibt_rueckfrage` (4 Texte × Wunsch gesetzt/leer), dazu `test_terminverschiebung_fixture_03_wird_termin`, `test_terminverschiebung_unklare_marker_buchen_nie_still` (6 Fallen × 3 Wunschwerte: nachgestellter Marker, „statt dessen“, „previous one“, „vom … auf …“, Zitatblock), `test_einzelangabe_mit_fremdem_marker_bleibt_termin`, Widerspruch zum Modellwunsch, direkter `aufloesen`-Test.
 - Die Tests laufen auch mit leerem `wunschtermin`, damit der Modellwunsch das Ergebnis nicht maskiert (Befund der Gegenlese).
 

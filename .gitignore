@@ -25,6 +25,9 @@ abgabe/
 tests/results/
 tests/trap-pack/echtmodell/
 tests/trap-pack/lauf3/
+# hash-verkettete Trace-Archive mit absoluten Benutzerpfaden — nur lokal (30.11. aus dem Index genommen)
+tests/trap-pack/lauf2-*/
+tests/trap-pack/traces/
 
 # Modelldateien
 *.gguf

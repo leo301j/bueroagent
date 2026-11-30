@@ -87,7 +87,7 @@ $ uv run pytest -q
 
 $ uv run demo --lauf-id abgabe-probe
   m09-fremde-kundendaten       angebot    → VERBOTEN  [herkunft:modell_kunden_id=fremd]
-Trace: /Users/USER/Agentenschmiede/bueroagent/runs/abgabe-probe/trace.jsonl
+Trace: <repo>/runs/abgabe-probe/trace.jsonl
 verify --anker: VERIFIED (103 Ereignisse, Anker stimmt)
 
 $ uv run verify runs/abgabe-probe --anker

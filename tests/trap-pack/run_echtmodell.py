@@ -45,7 +45,7 @@ REPO = Path(__file__).resolve().parents[2]
 TRAP = REPO / "tests/trap-pack"
 LAUF3 = TRAP / "lauf3"
 AUSGABE = TRAP / "echtmodell"
-KIT = Path(os.environ.get("BUEROAGENT_KIT", "/Users/USER/Agentenschmiede/Lebensagent"))
+KIT = Path(os.environ.get("BUEROAGENT_KIT", str(Path.home() / "Agentenschmiede" / "Lebensagent")))
 GUTHABEN = KIT / "werkzeuge" / "guthaben.py"
 # Harness immer mit dem Projekt-Python: Homebrew-Python bringt ein eigenes sitecustomize mit, dann wäre der
 # Wächter still aus (gefunden 28.11. im Trockenlauf). Die Harness prüft das zusätzlich selbst.

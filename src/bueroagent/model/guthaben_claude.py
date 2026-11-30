@@ -48,9 +48,10 @@ from contextlib import contextmanager
 from .ausgabe import AusgabeUngueltig, pruefen, schema_anweisung, sichtung_ablegen
 from .base import Adapter, ModellAbgebrochen, ModellFehler
 
+# Standardpfad des Entwickler-Werkzeugs relativ zum Home-Verzeichnis (kein Benutzername im Code).
 STANDARD_WERKZEUG = Path(os.environ.get(
     "BUEROAGENT_GUTHABEN_WERKZEUG",
-    "/Users/USER/Agentenschmiede/Lebensagent/werkzeuge/guthaben.py"))
+    str(Path.home() / "Agentenschmiede" / "Lebensagent" / "werkzeuge" / "guthaben.py")))
 
 # Portabler Zugang für Fremdstarter: eigener Schlüssel in der Umgebung, gleicher Werkzeugvertrag.
 DIREKT_WERKZEUG = Path(__file__).with_name("claude_direkt.py")
