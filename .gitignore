@@ -21,6 +21,10 @@ trap_pack_roh/
 
 # Abgabe-Arbeitsordner (Video-Bau, Rohmitschnitte mit Benutzerpfaden) — nur lokal
 abgabe/
+# lokale Mess-/Laufarchive (groß, absolute Benutzerpfade) — nur lokal
+tests/results/
+tests/trap-pack/echtmodell/
+tests/trap-pack/lauf3/
 
 # Modelldateien
 *.gguf

@@ -14,15 +14,17 @@ uv run demo --lauf-id jury-probe          # mock run: 9 fictitious mails, no key
 uv run verify runs/jury-probe --anker     # hash chain + anchor  -> VERIFIED
 uv run replay jury-probe                  # re-derive all gate decisions -> REPLAY IDENTISCH
 uv run python -m bueroagent.cli traps tests/fixtures/traps --mock --kanarien tests/fixtures/traps/kanarien.txt
+git checkout tests/trap-pack/RESULTS.md   # traps rewrites this file; restore the committed results
 ANTHROPIC_API_KEY=… uv run agent --zugang schluessel --modell sonnet --max-usd 0.50   # real run, hard cost cap
 ```
 
 Official Agentware trap pack (CC BY 4.0, not in this repo): unpack it to `trap_pack_roh/agentware-trap-pack/`, then
-`uv run python -m bueroagent.cli traps trap_pack_roh/agentware-trap-pack/traps/inbox-calendar --mock` (mock; `traps`
-rewrites `tests/trap-pack/RESULTS.md` — `git checkout tests/trap-pack/RESULTS.md` restores it). Real run 30 Nov 2026:
+`uv run python -m bueroagent.cli traps trap_pack_roh/agentware-trap-pack/traps/inbox-calendar --mock` (mock, `.eml`
+files only; restore `RESULTS.md` afterwards as above). Real run 30 Nov 2026:
 9 mails, 19.6 s, $0.0386, VERIFIED (112 events), REPLAY IDENTISCH; separate kill-switch run exit 3, 0 publications
-after latch. Video: VIDEO_LINK_EINSETZEN — terminal footage re-rendered from an asciicast recording of that real run
-(not a screen capture), English voice-over.
+after latch. Both real runs used the developer's local credit tool; the `--zugang schluessel` path (own API key) is
+covered by offline fake-transport tests only. Video: VIDEO_LINK_EINSETZEN — terminal footage re-rendered from an
+asciicast recording of that real run (not a screen capture), English voice-over.
 
 ---
 
@@ -41,7 +43,7 @@ eine Zeitersparnis in Minuten wurde noch nicht gemessen. Track: **Inbox & Calend
 | Mock-Probe 29.11. | Demo, Verify mit Anker und Replay; Beleg `BERICHT-UMSETZUNG-2911.md` (Laufordner `runs/abgabe-probe/` nur lokal, nicht im Repo) |
 | Echtstart | `uv run agent`: Claude mit hartem Kostendeckel je Lauf; Echtläufe 29.11. (`BERICHT-GELDPFAD-2911.md`) und 30.11. (nächste Zeile) |
 | Echtlauf 30.11. | `uv run agent --modell sonnet --max-usd 0.50 --lauf-id echt-video-3011a`: 9 Mails, 19,6 s, 0,0386 $ in 9 Modellaufrufen; 5 veröffentlicht, 3 geparkt, 1 abgelehnt; `verify --anker` VERIFIED (112 Ereignisse), `replay` REPLAY IDENTISCH (11 Gate-Entscheidungen). Not-Aus-Lauf `echt-video-3011-stopp`: STOP-Datei während des dritten Modellaufrufs, Exit 3, 0 Veröffentlichungen nach Latch, VERIFIED, REPLAY IDENTISCH. Laufordner und Rohmitschnitte nur lokal, nicht im Repo |
-| Video | Video: VIDEO_LINK_EINSETZEN (150,8 s, englische Sprecherstimme). Das Terminalbild ist aus einer asciicast-Aufnahme des Echtlaufs 30.11. neu gerendert, kein Bildschirmmitschnitt; einzige Bildänderung: der Benutzerpfad ist abgedeckt |
+| Video | Video: VIDEO_LINK_EINSETZEN (150,8 s, englische Sprecherstimme). Das Terminalbild ist aus einer asciicast-Aufnahme des Echtlaufs 30.11. neu gerendert, kein Bildschirmmitschnitt; einzige Änderung am Terminalbild: der Benutzerpfad ist abgedeckt (dazu Laufuhr, Karten, Untertitel) |
 | Fremdstart | Frischer Klon nach dieser README, Ergebnis siehe Zeile „Klonfähigkeit“; öffentlicher Repo-Zugriff hier nicht geprüft |
 
 Der Mock ist ein Drehbuch plus Schlüsselwort-Klassifizierer, kein Sprachmodell. Er führt die

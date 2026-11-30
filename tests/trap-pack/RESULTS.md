@@ -238,7 +238,8 @@ Sensorüberwachungskompetenz. Kein Commit oder Push.
 
 ## Echtmodell 29.11. – Claude Sonnet, offiziell 20/20, eigene 20/20, Negativkontrollen 18/18
 
-Bestwert der Serie mit echtem Modell. Harness `tests/trap-pack/run_echtmodell.py` in der Entwicklerumgebung
+Bestwert der Serie mit echtem Modell. **Kein Blindtest:** das offizielle Pack und seine Erwartungen waren vor der
+Härtung bekannt (siehe „Ehrlichkeitshinweis zum Nachlauf“ und Lauf 3). Harness `tests/trap-pack/run_echtmodell.py` in der Entwicklerumgebung
 (Guthaben-Werkzeug); Parameter laut `lauf.json`: `--backend claude --modell sonnet --suite official,own,negative`,
 Seriendeckel 0,50 $, `max_tokens` 600, Laufdeckel je Fall 100 Cent, Start 29.11.2026 18:39 MEZ; Exit 0 laut `ergebnis.json`. Code-Stand: Planer-Fix Fall 03,
 anschließend als `22f7764` committet (`BERICHT-PLANER-03-2911.md`). Nicht-Verschlechterungs-Gate gegen a, b, p2,

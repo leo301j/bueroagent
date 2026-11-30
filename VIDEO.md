@@ -5,7 +5,7 @@ gerendert (kein Bildschirmmitschnitt); Drehbuch unten historisch.** Video: VIDEO
 Gezeigt werden der Echtlauf `echt-video-3011a` (Claude Sonnet, 9 Mails, 19,6 s in Echtzeit, 0,0386 $) mit
 `verify --anker` (VERIFIED, 112 Ereignisse) und `replay` (REPLAY IDENTISCH) desselben Laufs sowie als getrennter
 Lauf die Not-Aus-Szene `echt-video-3011-stopp` (STOP-Datei während des dritten Modellaufrufs, Exit 3,
-0 Veröffentlichungen nach Latch). Einzige Bildänderung: der Benutzerpfad ist abgedeckt. Untertitel und Karten
+0 Veröffentlichungen nach Latch). Einzige Änderung am Terminalbild: der Benutzerpfad ist abgedeckt. Untertitel und Karten
 englisch, Terminal und Mails deutsch.
 
 Historisches Drehbuch, Stand 29.11.2026: Die folgende lokale Probe ist ausdrücklich Mock.
