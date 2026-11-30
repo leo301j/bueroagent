@@ -76,6 +76,11 @@ def test_terminbezug_im_text_behaelt_modellgrund(tmp_path, text):
     'Anfang Dezember bräuchten wir jemanden für das Treppenhaus.',
     'Am Wochenende wäre gut.',
     'Könnten Sie sich die Wände einmal ansehen und besichtigen?',
+    # vage Besuchsbitten ohne Schlüsselwort (Gegenlese Autonomie-Analyse, V1-Lücke)
+    'Können Sie mal vorbeikommen und sich das ansehen?',
+    'Hätten Sie Zeit, kurz vorbeizuschauen? Die Decke im Flur hat Risse.',
+    'Es wäre gut, wenn sich jemand das vor Ort anschaut.',
+    'Could someone come by and have a look at the damp patch?',
 ])
 def test_monat_wochenende_besichtigen_behalten_modellgrund(tmp_path, text):
     f, _ = _planen(_mail(tmp_path, text), {'art': 'rueckfrage', 'grund': 'terminwunsch_unklar'})

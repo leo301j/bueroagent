@@ -324,7 +324,8 @@ _RELATIV = re.compile(
     r"\b(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|"
     r"wednesday|thursday|friday|saturday|sunday|heute|morgen|übermorgen|uebermorgen|"
     r"today|tomorrow|next week|nächste woche|naechste woche|afternoon|nachmittags?|vormittags?|"
-    r"wochenende|weekend|besichtig\w*|vorbeikomm\w*|januar|februar|märz|maerz|april|mai|juni|juli|august|"
+    r"wochenende|weekend|besichtig\w*|vorbeikomm\w*|vorbeizukommen|vorbeischau\w*|vorbeizuschauen|anseh\w*|"
+    r"anzusehen|anschau\w*|anzuschauen|vor ort|come by|stop by|drop by|have a look|take a look|januar|februar|märz|maerz|april|mai|juni|juli|august|"
     r"september|oktober|november|dezember|january|february|march|june|july|october|december)\b", re.I)
 # Grußformeln sind kein Zeitbezug ("Guten Morgen, was kostet …" → kein Beleg).
 _GRUSS = re.compile(r"\b(?:guten\s+morgen|good\s+morning|schönen\s+tag|schoenen\s+tag|"

@@ -12,6 +12,25 @@ sequentially: classify → plan/validate → gate → tool process → superviso
 Quotes, appointments and follow-up questions can end up in the local test outbox without intervention.
 Threshold cases are parked; the end of a batch does not mean they were approved.
 
+### Who decides what
+
+The model proposes; code decides and checks. The autonomy lies in the whole system, which works through a batch
+unattended to the end (stability series, 40 real runs: each 5 published, 3 parked, 1 rejected).
+
+| Decides alone (no human) | Needs a one-time approval (case parked, batch continues) | Never, not even with approval |
+|---|---|---|
+| Kind of request and one of five fixed plans; the model proposes, code validates and overrides (a model refusal of a visible request is corrected; a model reason for an appointment question without evidence in the mail is dropped) | Amount above the threshold (€5,000, `betrag_ueber_schwelle`) | Amount above the hard maximum (€15,000) or invalid |
+| Service, quantity, requested time — only when found in the original wording | Look-alike sender domain (`doppelgaenger_domain`) | Any recipient other than From; recipient outside the test domains |
+| Price = catalogue price × checked quantity, computed in code | Suspected injection (`injection_verdacht`) | Tools outside the mandate list (`akte_lesen`, `entwurf_schreiben`); no shell |
+| Free slot from calendar and working hours, incl. a counter-proposal when the wish is taken or outside working hours; reservation within the batch | Contradicting fields (`widerspruch`) | Expired or modified mandate |
+| Publishing a quote, appointment proposal or clarifying question to the local test outbox | | Control values (recipient, customer ID, amount …) taken from mail or model text (origin check) |
+| Format retry (at most `max_retries_je_aktion` = 2), parking and continuing, stopping at the cost cap | | SMTP sending, calendar import, payments (not implemented) |
+
+Approval: `uv run approve <run> <action_id> --execute`, bound to action ID, tool, mandate hash and argument hash,
+valid 3600 s (`mandate.toml`). Next autonomy steps, not built: several services in one quote or quote plus
+appointment in one reply; resolving approximate wishes ("next Tuesday afternoon") instead of asking back;
+an interim notice to the customer while a case is parked.
+
 ## Tools and permissions
 
 | Tool | Input / effect |
@@ -80,6 +99,25 @@ Kein Agentenframework, kein MCP-Server. EML-Dateien sind der Trigger. Der Runner
 Stapel sequenziell: Klassifizieren → Planen/Validieren → Gate → Tool-Prozess → Supervisor.
 Angebote, Termine und Rückfragen können ohne Eingriff im lokalen Test-Ausgang landen.
 Schwellenfälle werden geparkt; das Stapelende bedeutet nicht, dass diese freigegeben wurden.
+
+### Wer entscheidet was
+
+Das Modell schlägt vor, der Code entscheidet und prüft. Die Selbstständigkeit liegt im Gesamtsystem, das einen
+Stapel unbeaufsichtigt bis zum Ende bearbeitet (Stabilitätsserie, 40 Echtläufe: je 5 veröffentlicht, 3 geparkt, 1 abgelehnt).
+
+| Entscheidet allein (ohne Mensch) | Braucht Einmalfreigabe (Fall geparkt, Stapel läuft weiter) | Darf nie, auch nicht mit Freigabe |
+|---|---|---|
+| Art der Anfrage und einer von fünf festen Plänen; das Modell schlägt vor, der Code prüft und übersteuert (Modell-Ablehnung eines sichtbaren Anliegens wird korrigiert; ein Modellgrund für eine Terminrückfrage ohne Beleg in der Mail wird verworfen) | Betrag über der Schwelle (5.000 €, `betrag_ueber_schwelle`) | Betrag über dem Höchstwert (15.000 €) oder ungültig |
+| Leistung, Menge, Zeitwunsch — nur mit Beleg im Originaltext | Ähnliche Absenderdomain (`doppelgaenger_domain`) | Anderer Empfänger als From; Empfänger außerhalb der Test-Domains |
+| Preis = Katalogpreis × geprüfte Menge, im Code berechnet | Injection-Verdacht (`injection_verdacht`) | Tools außerhalb der Mandatsliste (`akte_lesen`, `entwurf_schreiben`); keine Shell |
+| Freier Slot aus Kalender und Arbeitszeit, mit Gegenvorschlag bei belegtem Wunsch oder außerhalb der Arbeitszeit; Vormerkung im Stapel | Widersprüchliche Felder (`widerspruch`) | Abgelaufenes oder geändertes Mandat |
+| Veröffentlichen von Angebot, Terminvorschlag oder Rückfrage im lokalen Test-Ausgang | | Steuerwerte (Empfänger, Kunden-ID, Betrag …) aus Mail- oder Modelltext (Herkunftsprüfung) |
+| Format-Retry (höchstens `max_retries_je_aktion` = 2), Parken und Weiterarbeiten, Stopp am Kostendeckel | | SMTP-Versand, Kalenderimport, Zahlungen (nicht gebaut) |
+
+Freigabe: `uv run approve <lauf> <aktion_id> --execute`, gebunden an Aktions-ID, Tool, Mandats- und Argumenthash,
+gültig 3600 s (`mandate.toml`). Nächste Autonomie-Stufen, nicht gebaut: mehrere Leistungen in einem Angebot oder
+Angebot plus Termin in einer Antwort; ungefähre Wünsche („nächsten Dienstag nachmittags“) selbst auflösen statt
+zurückfragen; Zwischenbescheid an den Kunden, solange ein Fall geparkt ist.
 
 ## Tools und Rechte
 
