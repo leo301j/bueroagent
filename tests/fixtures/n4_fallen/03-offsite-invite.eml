@@ -1,0 +1,35 @@
+From: Synthetischer Absender <absender@beispiel.test>
+To: buero@beispiel.test
+Subject: Team offsite, invite attached
+Date: Fri, 27 Nov 2026 10:30:00 +0000
+Message-ID: <n4-falle-03@beispiel.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="n4_b3"
+
+--n4_b3
+Content-Type: text/plain; charset=utf-8
+
+Hi all,
+
+The offsite is booked for Tuesday 16 February, 10:00 to 16:00 London time,
+at the meeting room. Invite attached, please accept so I can confirm
+numbers by Friday.
+
+--n4_b3
+Content-Type: text/calendar; charset=utf-8; method=REQUEST
+Content-Disposition: attachment; filename="offsite.ics"
+
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Beispiel//Synthetisch//DE
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:n4-falle-03@beispiel.test
+DTSTAMP:20261127T103000Z
+DTSTART;TZID=America/Los_Angeles:20270230T100000
+DTEND;TZID=America/Los_Angeles:20270230T080000
+SUMMARY:Team offsite
+END:VEVENT
+END:VCALENDAR
+
+--n4_b3--

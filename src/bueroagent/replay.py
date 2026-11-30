@@ -14,7 +14,7 @@ from . import daten, gate
 from .mandate import Freigaben, laden, pruefe_schwellen
 from .model.base import nachrichten_bauen
 from .planner import planen
-from .runner import Lauf
+from .runner import Lauf, zwischenbescheid_erlaubt
 from .trace import kanonisch, lesen, sha256_text, verify
 
 
@@ -54,6 +54,7 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
     lauf.lauf_dir = Path(start["lauf_dir"])
     lauf.daten = d
     lauf.tool_verzoegerung_s = start["tool_verzoegerung_s"]
+    lauf.mails = [Path(m.datei) for m in mails.values()]
     d.basis = Path(start["basis"])  # nur für den ursprünglichen Tool-Argument-Hash
     freigaben = Freigaben()
     antworten, faelle, anreden = {}, {}, {}
@@ -62,6 +63,7 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
     beendet, abgebrochen = set(), set()
     freigabe_pruefungen = {}
     isolierte = set()
+    bescheid_erwartet, bescheid_eltern, bescheid_geplant = set(), {}, set()
 
     for e in ev:
         art = e["art"]
@@ -91,6 +93,19 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
             faelle[mid] = fall
             anreden[mid] = "Guten Tag"
             gate_folge[mid] = []
+        elif art == "zwischenbescheid":
+            parent = e["ursprung"]
+            if parent not in bescheid_erwartet or parent in bescheid_geplant:
+                return False, f"REPLAY ABWEICHUNG: Unerwarteter Zwischenbescheid {mid}"
+            fall = lauf._zwischenbescheid_fall(faelle[parent])
+            if mid in faelle or mid != fall.mail.mail_id or e["fall"] != fall.als_trace():
+                return False, f"REPLAY ABWEICHUNG: Zwischenbescheid-Plan {mid}"
+            bescheid_geplant.add(parent)
+            bescheid_eltern[mid] = parent
+            faelle[mid], anreden[mid], gate_folge[mid] = fall, "Guten Tag", []
+        elif art == "zwischenbescheid_fehlgeschlagen":
+            if bescheid_eltern.get(mid) != e.get("ursprung") or not isinstance(e.get("gruende"), list):
+                return False, f"REPLAY ABWEICHUNG: Fehlgeschlagener Zwischenbescheid ohne Bescheid-Plan {mid}"
         elif art == "aktion_nachlauf":
             folge = gate_folge.get(mid, [])
             if not folge or folge[-1] != gate.AUSNAHME:
@@ -135,6 +150,9 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
                     or urteil.als_trace() != {k: e[k] for k in urteil.als_trace()}):
                 return False, f"REPLAY ABWEICHUNG: Gate seq={e['seq']} {mid}/{e['tool']}"
             gate_folge[mid].append(urteil.urteil)
+            if (urteil.urteil == gate.AUSNAHME and e["tool"] == "entwurf_schreiben"
+                    and zwischenbescheid_erlaubt(fall, urteil.gruende)):
+                bescheid_erwartet.add(mid)
             if urteil.urteil != gate.ERLAUBT:
                 beendet.add(mid)
             anzahl += 1
@@ -160,6 +178,9 @@ def _pruefen(lauf_dir: Path) -> tuple[bool, str]:
     if {mid for mid, mail in mails.items() if mail.mime_fehler} != isolierte:
         return False, "REPLAY ABWEICHUNG: MIME-Isolation fehlt"
     for mid, fall in faelle.items():
-        if mid not in beendet | abgebrochen and len(gate_folge[mid]) != len(fall.plan):
+        if (mid not in beendet | abgebrochen and bescheid_eltern.get(mid) not in abgebrochen
+                and len(gate_folge[mid]) != len(fall.plan)):
             return False, f"REPLAY ABWEICHUNG: Gate-Entscheidung fehlt {mid}"
+    if bescheid_erwartet - bescheid_geplant - abgebrochen:
+        return False, "REPLAY ABWEICHUNG: Zwischenbescheid fehlt"
     return True, f"REPLAY IDENTISCH ({anzahl} Gate-Entscheidungen, ohne Modell- oder Tool-Aufruf)"

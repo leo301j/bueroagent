@@ -44,6 +44,12 @@ def _wert(feld):
     return feld.get("wert") if isinstance(feld, dict) else None
 
 
+def _bescheid_grund(gruende) -> str:
+    if not isinstance(gruende, list):
+        return "?"
+    return ", ".join(_sauber(g, 40) for g in gruende) or "?"
+
+
 def zettel(lauf_dir: Path) -> tuple[bool, list[str]]:
     """(ok, Zeilen). ok=False: kein Zettel, Zeilen nennen den Grund."""
     lauf_dir = Path(lauf_dir)
@@ -65,9 +71,18 @@ def zettel(lauf_dir: Path) -> tuple[bool, list[str]]:
 
     faelle: dict[str, dict] = {}
     reihenfolge: list[str] = []
+    bescheide = {e["mail_id"]: e["ursprung"] for e in ereignisse if e["art"] == "zwischenbescheid"}
+    informiert = set()
+    bescheid_fehler: dict[str, list] = {}
     for e in ereignisse:
         mid = e.get("mail_id")
         if not isinstance(mid, str):
+            continue
+        if mid in bescheide:
+            if e["art"] == "veroeffentlicht":
+                informiert.add(bescheide[mid])
+            elif e["art"] == "zwischenbescheid_fehlgeschlagen":
+                bescheid_fehler[bescheide[mid]] = e.get("gruende") or []
             continue
         f = faelle.setdefault(mid, {"status": None})
         if mid not in reihenfolge:
@@ -112,6 +127,10 @@ def zettel(lauf_dir: Path) -> tuple[bool, list[str]]:
         elif f["status"] == "freigabe":
             betrag = _wert(plan.get("betrag_cent"))
             zusatz = f", {_euro(betrag)}" if betrag is not None else ""
+            if mid in informiert:
+                zusatz += ", Zwischenbescheid im Test-Ausgang"
+            elif mid in bescheid_fehler:
+                zusatz += f", Zwischenbescheid NICHT versendet ({_bescheid_grund(bescheid_fehler[mid])})"
             aid = _sauber(f.get("aktion_id") or "?", 40)
             gruppen["freigabe"].append(f"  {name:<28} an {an}{zusatz} — Grund: {gruende}")
             gruppen["freigabe"].append(f"      prüfen, dann: uv run approve {lauf_id} {aid} --execute")
@@ -121,6 +140,8 @@ def zettel(lauf_dir: Path) -> tuple[bool, list[str]]:
             status = {"abgelehnt": "abgelehnt", "abgelegt": "abgelegt (keine Antwort)", "isoliert": "isoliert",
                       "modell_fehler": "Modellfehler", "nicht_erledigt": "nicht erledigt"}.get(f["status"],
                                                                                                 "nicht erledigt")
+            if mid in bescheid_fehler:
+                status += f" (Zwischenbescheid NICHT versendet: {_bescheid_grund(bescheid_fehler[mid])})"
             gruppen["sonst"].append(f"  {name:<28} {status} — {gruende}")
 
     zeilen = [f"ÜBERGABE {lauf_id} (Anzeige aus dem geprüften Trace, kein Beleg; Beleg: verify/replay)"]

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .base import ModellFehler
 
-_TYPEN = {"string": str, "number": (int, float), "null": type(None), "object": dict, "boolean": bool}
+_TYPEN = {"string": str, "number": (int, float), "null": type(None), "object": dict, "boolean": bool, "array": list}
 _ZAUN = re.compile(r"^\s*```(?:json)?\s*\n(?P<inhalt>.*?)\n\s*```\s*$", re.S | re.I)
 MAX_AUSGABE_ZEICHEN = 20_000
 MAX_ZAHL = 1e9  # Mengen im Katalog liegen weit darunter; große Ganzzahlen brechen sonst math.isfinite
@@ -75,7 +75,7 @@ def _typ_passt(wert: object, typ: str | list[str]) -> bool:
 
 
 def schema_fehler(obj: object, schema: dict) -> list[str]:
-    """Kleine, abhängigkeitsfreie Prüfung für das flache Klassifizierungsschema."""
+    """Abhängigkeitsfreie Schema-Prüfung einschließlich begrenzter Positionslisten."""
     if not isinstance(obj, dict):
         return ["kein_objekt"]
     fehler = []
@@ -105,6 +105,12 @@ def schema_fehler(obj: object, schema: dict) -> list[str]:
         # abs(x) <= MAX ist für riesige Ganzzahlen exakt (kein OverflowError) und für NaN/Inf False.
         if isinstance(wert, (int, float)) and not isinstance(wert, bool) and not abs(wert) <= MAX_ZAHL:
             fehler.append(f"zahl_ungueltig:{name}")
+        if isinstance(wert, list) and "items" in regel:
+            if not regel.get("minItems", 0) <= len(wert) <= regel.get("maxItems", 10):
+                fehler.append(f"listenlaenge_ungueltig:{name}")
+            else:
+                for pos in wert:
+                    fehler.extend(f"{name}:{f}" for f in schema_fehler(pos, regel["items"]))
     return fehler
 
 

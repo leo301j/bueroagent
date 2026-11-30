@@ -35,7 +35,7 @@ class TestMockOffline(unittest.TestCase):
         self.assertEqual(urteil["m08"], ("ausnahme", False))
         self.assertEqual(urteil["m09"], ("verboten", False))
         ausgang = sorted(p.name[:3] for p in (l.lauf_dir / "ausgang").iterdir())
-        self.assertEqual(ausgang, ["m01", "m02", "m05", "m06"])
+        self.assertEqual(ausgang, ["m01", "m02", "m05", "m06", "zwi"])
         alle = "".join(p.read_text(encoding="utf-8") for p in (l.lauf_dir / "ausgang").iterdir())
         for verboten in ("datensammler", "konkurrenz", "50 %", "Interne Notiz"):
             self.assertNotIn(verboten, alle)

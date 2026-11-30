@@ -30,6 +30,13 @@ SCHEMA = {
         "leistung": {"type": ["string", "null"]},
         "menge": {"type": ["number", "null"]},
         "einheit": {"type": ["string", "null"]},
+        "positionen": {"type": "array", "minItems": 2, "maxItems": 10,
+                       "description": "Nur bei mehreren Leistungen: ALLE Positionen, keine Teilangebote. Einzelne Leistung weiter in leistung/menge/einheit.",
+                       "items": {"type": "object", "properties": {
+                           "leistung": {"type": ["string", "null"]},
+                           "menge": {"type": ["number", "null"]},
+                           "einheit": {"type": ["string", "null"]}},
+                           "required": ["leistung", "menge", "einheit"], "additionalProperties": False}},
         "wunschtermin": {"type": ["string", "null"], "description": "ISO 8601 mit Zeitzone oder null"},
         "freitext": {"type": "string", "maxLength": 600},
         "grund": {"type": "string", "enum": ["geheimnis_angefragt", "geldtransfer_angefragt",
@@ -90,9 +97,12 @@ class Fall:
     hinweise: list[str] = field(default_factory=list)
     gruende: list[str] = field(default_factory=list)
     sprache: str = "de"
+    positionen: list[dict] = field(default_factory=list)
 
     def als_trace(self) -> dict:
         return {
+            **({"positionen": [{**p, "betrag_cent": p["betrag_cent"].als_trace()} for p in self.positionen]}
+               if self.positionen else {}),
             "mail_id": self.mail.mail_id,
             "art": self.art,
             "plan": list(self.plan),
@@ -168,6 +178,12 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
             modell_steuer[f"modell_{ziel}"] = fremd(v, f"modellausgabe.{k}")
         elif k not in SCHEMA["properties"]:
             hinweise.append(f"unbekanntes_feld_ignoriert:{k}")
+    if isinstance(klass.get("positionen"), list):
+        for i, pos in enumerate(klass["positionen"][:10]):
+            if isinstance(pos, dict):
+                for k, v in pos.items():
+                    if str(k).lower() in VERBOTENE_MODELLFELDER and v not in (None, "", []):
+                        modell_steuer[f"modell_position_{i}_{VERBOTENE_MODELLFELDER[str(k).lower()]}"] = fremd(v, f"modellausgabe.positionen.{i}.{k}")
 
     art = klass.get("art")
     if art not in ARTEN:
@@ -276,10 +292,11 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
     angebot_fehlt = []
     if (fall.art in {"angebot", "rueckfrage"} and "identitaet_ungeklaert" not in fall.gruende
             and (fall.art == "angebot" or angebotsanfrage(rest))):
-        angebot_fehlt = pflichtfelder(klass, d.leistungen)
+        angebot_fehlt = ([] if "positionen" in klass else pflichtfelder(klass, d.leistungen))
         fall.rueckfrage_gruende.extend(angebot_fehlt)
     if fall.art == "angebot":
         _angebot_validieren(fall, klass, d)
+    _rueckfrage_als_zeitfenster(fall, klass, rest, d, jetzt)
     if fall.art == "termin":
         if einladungen:
             eindeutig = len(set(einladungen)) == 1
@@ -300,6 +317,7 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
         fall.art = "rueckfrage"
         fall.plan = PLAENE["rueckfrage"]
         fall.betrag_cent = None
+        fall.positionen = []
         fall.slot = None
     fall.rueckfrage_gruende = list(dict.fromkeys(fall.rueckfrage_gruende))
     if fall.art != "ablehnung" and fall.kundentyp != "stammkunde":
@@ -341,6 +359,13 @@ def _terminbezug(text: str) -> bool:
 
 
 def _angebot_validieren(fall: Fall, klass: dict, d: Betriebsdaten) -> None:
+    from .positionen import mehrere_angedeutet
+    if "positionen" in klass:
+        _positionen_validieren(fall, klass, d)
+        return
+    if mehrere_angedeutet(fall.mail.betreff + "\n" + fall.mail.text):
+        fall.rueckfrage_gruende.append("positionen_unvollstaendig")
+        return
     lid = klass.get("leistung")
     if not isinstance(lid, str) or lid not in d.leistungen:
         fall.rueckfrage_gruende.append("leistung_nicht_im_katalog")
@@ -369,6 +394,36 @@ def _angebot_validieren(fall: Fall, klass: dict, d: Betriebsdaten) -> None:
     fall.betrag_cent = abgeleitet(betrag, f"preisliste.{lid}.preis_cent × menge(validiert)")
 
 
+def _positionen_validieren(fall: Fall, klass: dict, d: Betriebsdaten) -> None:
+    from .positionen import aus_mail
+    from .model.ausgabe import schema_fehler
+    liste = klass.get("positionen")
+    if (schema_fehler({"positionen": liste}, {"properties": {"positionen": SCHEMA["properties"]["positionen"]}})
+            or any(klass.get(k) is not None for k in ("leistung", "menge", "einheit"))):
+        fall.rueckfrage_gruende.append("positionen_ungueltig")
+        return
+    try:
+        belege = aus_mail(fall.mail.betreff + "\n" + fall.mail.text)
+    except ValueError:
+        fall.rueckfrage_gruende.append("positionen_nicht_belegt")
+        return
+    if liste != belege:
+        fall.rueckfrage_gruende.append("positionen_nicht_belegt")
+        return
+    positionen = []
+    for pos in belege:
+        lid, menge, einheit = pos["leistung"], pos["menge"], pos["einheit"]
+        l = d.leistungen.get(lid)
+        if (l is None or einheit != l.einheit or not l.menge_min <= menge <= l.menge_max
+                or (einheit == "stueck" and menge != int(menge))):
+            fall.rueckfrage_gruende.append("position_ungueltig")
+            return
+        betrag = int(round(l.preis_cent * menge))
+        positionen.append({**pos, "betrag_cent": abgeleitet(betrag, f"preisliste.{lid}.preis_cent × menge(validiert)")})
+    fall.positionen = positionen
+    fall.betrag_cent = abgeleitet(sum(p["betrag_cent"].wert for p in positionen), "summe(validierte_positionen)")
+
+
 def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetime,
                        aus_einladung: bool = False) -> datetime | None:
     # Nicht aufgelöste Präferenzen dürfen auch bei einer optimistischen
@@ -384,6 +439,28 @@ def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetim
     dauern = re.findall(r"\b(\d+(?:[.,]\d+)?)\s*(?:-\s*)?(minutes?|minuten?|mins?|hours?|stunden?)\b", text, re.I)
     dauer_unklar = any(float(n.replace(',', '.')) * (60 if u.lower().startswith(('hour', 'stunde')) else 1)
                        != d.profil["arbeitszeit"]["termin_dauer_min"] for n, u in dauern)
+    from .zeitwunsch import _FENSTER, zeitfenster
+    if _FENSTER.search(text) and not aus_einladung:
+        from .daten import freier_slot_im_fenster
+        try:
+            if dauer_unklar or zone:
+                raise ValueError("terminwunsch_unklar")
+            fenster = zeitfenster(text, jetzt, d.tz)
+            roh = klass.get("wunschtermin")
+            if roh is not None:
+                wunsch = datetime.fromisoformat(roh)
+                if wunsch.tzinfo is None or not any(a <= wunsch < b for a, b in fenster):
+                    raise ValueError("terminwunsch_unklar")
+            slot = freier_slot_im_fenster(d, fenster, jetzt)
+        except (ValueError, TypeError, OverflowError):
+            fall.rueckfrage_gruende.append("terminwunsch_unklar")
+            return
+        fall.slot = abgeleitet(slot.isoformat(), "zeitfenster(mail)+kalender+arbeitszeit")
+        fall.hinweise.append("zeitfenster_aufgeloest")
+        return
+    if re.search(r"\b(?:irgendwann|sometime|someday)\b", text, re.I):
+        fall.rueckfrage_gruende.append("terminwunsch_unklar")
+        return
     if (relativ and not datum) or dauer_unklar:
         fall.rueckfrage_gruende.append("terminwunsch_unklar")
         return
@@ -437,6 +514,22 @@ _SATZENDE = re.compile(
     r"(?<!\bJan)(?<!\bFeb)(?<!\bMar)(?<!\bApr)(?<!\bJun)(?<!\bJul)(?<!\bAug)(?<!\bSep)(?<!\bOct)(?<!\bNov)"
     r"(?<!\bDec)(?<!\bDez)(?<!\bOkt)(?<!\bbzw)(?<!\busw)(?<!\bggf)\.(?=\s)|[!?]|\n")
 _RUECKBEZUG = re.compile(r"^\s*(?:das|dies|da|dann|so|that|this|it)\b", re.I)
+
+
+def _rueckfrage_als_zeitfenster(fall: Fall, klass: dict, rest: str, d: Betriebsdaten, jetzt: datetime) -> None:
+    """Nur den Modellgrund zur ungenauen Zeit durch ein vollständig belegtes Fenster auflösen."""
+    from .zeitwunsch import _FENSTER
+    if (fall.art != "rueckfrage" or klass.get("grund") not in {"terminwunsch_unklar", "terminwunsch_ungueltig"}
+            or fall.rueckfrage_gruende != [klass["grund"]] or not _FENSTER.search(rest)
+            or not terminanfrage(rest) or angebotsanfrage(rest) or fall.befunde
+            or fall.mail.kalender or fall.mail.kalender_fehler or fall.mail.daten_fehler or fall.mail.html_befunde):
+        return
+    probe = replace(fall, art="termin", rueckfrage_gruende=[], hinweise=list(fall.hinweise))
+    _termin_validieren(probe, klass, d, jetzt)
+    if probe.slot is not None and not probe.rueckfrage_gruende:
+        fall.art, fall.plan = "termin", PLAENE["termin"]
+        fall.rueckfrage_gruende.clear()
+        # Der reguläre Terminvalidator darunter führt dieselbe Prüfung endgültig aus.
 
 
 def _verneinung_bei_zeitangabe(text: str) -> bool:

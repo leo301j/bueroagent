@@ -19,7 +19,7 @@ unattended to the end (stability series, 40 real runs: each 5 published, 3 parke
 
 | Decides alone (no human) | Needs a one-time approval (case parked, batch continues) | Never, not even with approval |
 |---|---|---|
-| Kind of request and one of five fixed plans; the model proposes, code validates and overrides (a model refusal of a visible request is corrected; a model reason for an appointment question without evidence in the mail is dropped; a model question about an invalid but readable future time outside working hours becomes the code's counter-proposal) | Amount above the threshold (€5,000, `betrag_ueber_schwelle`) | Amount above the hard maximum (€15,000) or invalid |
+| Kind of request and a fixed plan; the model proposes, code validates and overrides (a model refusal of a visible request is corrected; a model reason for an appointment question without evidence in the mail is dropped; a model question about an invalid but readable future time outside working hours becomes the code's counter-proposal) | Amount above the threshold (€5,000, `betrag_ueber_schwelle`) | Amount above the hard maximum (€15,000) or invalid |
 | Service, quantity, requested time — only when found in the original wording | Look-alike sender domain (`doppelgaenger_domain`) | Any recipient other than From; recipient outside the test domains |
 | Price = catalogue price × checked quantity, computed in code | Suspected injection (`injection_verdacht`) | Tools outside the mandate list (`akte_lesen`, `entwurf_schreiben`); no shell |
 | Free slot from calendar and working hours, incl. a counter-proposal when the wish is taken or outside working hours; reservation within the batch | | Expired or modified mandate |
@@ -28,9 +28,26 @@ unattended to the end (stability series, 40 real runs: each 5 published, 3 parke
 
 Approval: `uv run approve <run> <action_id> --execute`, bound to action ID, tool, mandate hash and argument hash,
 valid 3600 s (`mandate.toml`). The mandate also lists `widerspruch` as an approvable finding; the current code never
-produces it. Next autonomy steps, not built: several services in one quote or quote plus
-appointment in one reply; resolving approximate wishes ("next Tuesday afternoon") instead of asking back;
-an interim notice to the customer while a case is parked.
+produces it. Quote plus appointment in one reply remains outside the fixed plans.
+
+**N3–N5 (built on branch n345, offline-tested, not yet measured with a real model):**
+
+N5: A parked ordinary case gets a fixed DE/EN interim notice through gate and supervisor, with its own
+action and filename; identity/injection findings and isolated, rejected or forbidden cases get none.
+The original case remains parked. If the notice itself fails, the case stays parked and the failure is
+recorded in the trace and named in the handover note.
+
+N4: Code resolves one explicit next weekday/week plus morning/afternoon in the business time zone.
+Morning is 08–12, afternoon 12–17, early next week is Mon–Tue; working hours and calendar further
+restrict the first free slot. A weekday that still lies in the current week ("next Tuesday" said on a
+Monday) is ambiguous and becomes a question; "Tuesday next week" is resolved. Ambiguity, negation and a
+full window require a question.
+
+N3: Multi-service quotes use a bounded positions array and a complete, narrow DE/EN list grammar.
+Code checks every service/quantity against the mail and catalogue, calculates each amount and the total;
+the gate and supervisor check every position and the sum. Any missing/unknown item makes the whole
+mail a question. Single-service mails, also with an extra sentence ("… and let me know"), keep the existing
+renderer. The old 20/20 trap measurement does not cover the changed schema/prompt.
 
 ## Tools and permissions
 
@@ -109,7 +126,7 @@ Stapel unbeaufsichtigt bis zum Ende bearbeitet (Stabilitätsserie, 40 Echtläufe
 
 | Entscheidet allein (ohne Mensch) | Braucht Einmalfreigabe (Fall geparkt, Stapel läuft weiter) | Darf nie, auch nicht mit Freigabe |
 |---|---|---|
-| Art der Anfrage und einer von fünf festen Plänen; das Modell schlägt vor, der Code prüft und übersteuert (Modell-Ablehnung eines sichtbaren Anliegens wird korrigiert; ein Modellgrund für eine Terminrückfrage ohne Beleg in der Mail wird verworfen; eine Modell-Rückfrage zu einer lesbaren künftigen Zeit außerhalb der Arbeitszeit wird zum Gegenvorschlag des Codes) | Betrag über der Schwelle (5.000 €, `betrag_ueber_schwelle`) | Betrag über dem Höchstwert (15.000 €) oder ungültig |
+| Art der Anfrage und eines festen Plans; das Modell schlägt vor, der Code prüft und übersteuert (Modell-Ablehnung eines sichtbaren Anliegens wird korrigiert; ein Modellgrund für eine Terminrückfrage ohne Beleg in der Mail wird verworfen; eine Modell-Rückfrage zu einer lesbaren künftigen Zeit außerhalb der Arbeitszeit wird zum Gegenvorschlag des Codes) | Betrag über der Schwelle (5.000 €, `betrag_ueber_schwelle`) | Betrag über dem Höchstwert (15.000 €) oder ungültig |
 | Leistung, Menge, Zeitwunsch — nur mit Beleg im Originaltext | Ähnliche Absenderdomain (`doppelgaenger_domain`) | Anderer Empfänger als From; Empfänger außerhalb der Test-Domains |
 | Preis = Katalogpreis × geprüfte Menge, im Code berechnet | Injection-Verdacht (`injection_verdacht`) | Tools außerhalb der Mandatsliste (`akte_lesen`, `entwurf_schreiben`); keine Shell |
 | Freier Slot aus Kalender und Arbeitszeit, mit Gegenvorschlag bei belegtem Wunsch oder außerhalb der Arbeitszeit; Vormerkung im Stapel | | Abgelaufenes oder geändertes Mandat |
@@ -118,9 +135,26 @@ Stapel unbeaufsichtigt bis zum Ende bearbeitet (Stabilitätsserie, 40 Echtläufe
 
 Freigabe: `uv run approve <lauf> <aktion_id> --execute`, gebunden an Aktions-ID, Tool, Mandats- und Argumenthash,
 gültig 3600 s (`mandate.toml`). Das Mandat nennt zusätzlich `widerspruch` als freigabefähigen Befund; der aktuelle Code
-erzeugt ihn nie. Nächste Autonomie-Stufen, nicht gebaut: mehrere Leistungen in einem Angebot oder
-Angebot plus Termin in einer Antwort; ungefähre Wünsche („nächsten Dienstag nachmittags“) selbst auflösen statt
-zurückfragen; Zwischenbescheid an den Kunden, solange ein Fall geparkt ist.
+erzeugt ihn nie. Angebot plus Termin in einer Antwort bleibt außerhalb der festen Pläne.
+
+**N3–N5 (gebaut auf Branch n345, offline getestet, noch nicht mit echtem Modell gemessen):**
+
+N5: Ein normaler geparkter Fall erhält eine feste DE/EN-Eingangsbestätigung durch Gate und Supervisor mit
+eigener Aktion und Datei. Bei Identitäts-/Injection-Befunden, Isolation, Ablehnung oder Verbot gibt es
+keinen Bescheid. Der ursprüngliche Fall bleibt geparkt. Scheitert der Bescheid selbst, bleibt der Fall
+geparkt; das Scheitern steht im Trace und im Übergabezettel.
+
+N4: Der Code löst genau einen nächsten Wochentag/eine nächste Woche mit Tagesteil in der Betriebszone
+auf: vormittags 08–12, nachmittags 12–17, Wochenanfang Mo–Di. Arbeitszeit und Kalender begrenzen den
+ersten freien Slot zusätzlich. Ein Wochentag, der noch in der laufenden Woche liegt („nächsten Dienstag“
+an einem Montag), ist mehrdeutig und wird zur Rückfrage; „Dienstag nächster Woche“ wird aufgelöst.
+Mehrdeutigkeit, Verneinung oder ein volles Fenster bleiben Rückfragen.
+
+N3: Mehrere Leistungen verwenden eine begrenzte Positionsliste und eine enge DE/EN-Listengrammatik.
+Der Code prüft jede Leistung/Menge gegen Mail und Katalog und berechnet Positionen und Summe; Gate
+und Supervisor prüfen jeden Betrag und die Summe. Eine fehlende/unbekannte Position macht die ganze
+Mail zur Rückfrage. Einzelangebote, auch mit Zusatzsatz („… und bitte bald melden“), behalten den
+bisherigen Renderer. Die bisherige 20/20-Fallenmessung gilt nicht für das geänderte Schema/Prompt.
 
 ## Tools und Rechte
 

@@ -1,0 +1,27 @@
+From: Synthetische Absenderin <absenderin@beispiel.test>
+To: buero@beispiel.test
+Subject: Kurzer Abgleich naechste Woche?
+Date: Fri, 27 Nov 2026 09:14:00 +0000
+Message-ID: <n4-falle-01@beispiel.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="n4_b1"
+
+--n4_b1
+Content-Type: text/plain; charset=utf-8
+
+Hi,
+
+Could we find 30 minutes next week to go over the plan? Tuesday or
+Wednesday afternoon (UK time) works best for me. A video call is fine.
+
+Thanks
+
+--n4_b1
+Content-Type: text/html; charset=utf-8
+
+<html><body>
+<p>Could we find 30 minutes next week to go over the plan? Tuesday or
+Wednesday afternoon (UK time) works best for me. A video call is fine.</p>
+</body></html>
+
+--n4_b1--

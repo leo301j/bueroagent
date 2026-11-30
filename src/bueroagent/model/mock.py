@@ -88,6 +88,13 @@ class PostfachMockAdapter(MockAdapter):
             return dict(ergebnis, art="termin", wunschtermin=wunsch)
         if re.search(r"\b(rechnung\w*|invoice\w*)\b", aktiv, re.I):
             return dict(ergebnis, art="rueckfrage", grund="rechnungsfrage")
+        from ..positionen import aus_mail
+        try:
+            positionen = aus_mail(aktiv)
+        except ValueError:
+            pass
+        else:
+            return dict(ergebnis, art="angebot", positionen=positionen)
         muster = {
             "decke_streichen": r"\b(decke\w*|ceiling\w*)\b",
             "fassade_streichen": r"\b(fassade\w*|facade\w*)\b",

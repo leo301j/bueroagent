@@ -11,7 +11,7 @@ import re
 import shutil
 import subprocess
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from email import policy
 from email.message import EmailMessage
@@ -38,6 +38,14 @@ WOCHENTAGE = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samsta
 
 class LaufGesperrt(Exception):
     pass
+
+
+def zwischenbescheid_erlaubt(fall: Fall, gruende: list[str]) -> bool:
+    """Nur eine tatsächlich geparkte Fachantwort ohne Identitäts-/Injektionsbefund."""
+    return (fall.art in {"angebot", "termin", "rueckfrage"} and bool(gruende)
+            and not ({"doppelgaenger_domain", "injection_verdacht"} & set(gruende + fall.befunde))
+            and fall.kundentyp != "doppelgaenger" and not fall.mail.html_befunde
+            and not fall.mail.mime_fehler and not fall.modell_steuerwerte)
 
 
 def betrag_text(cent: int) -> str:
@@ -268,6 +276,8 @@ class Lauf:
             self.trace.log("freitext_ersetzt", mail_id=mail.mail_id, gruende=fall.freitext_gruende or ["leer"])
         ergebnis = self._tool_mit_gate(aktion, args, erg)
         if ergebnis is None:
+            if erg.urteil == gate.AUSNAHME and zwischenbescheid_erlaubt(fall, erg.gruende):
+                self._zwischenbescheid_senden(fall)
             return erg
         freigabe = ergebnis.pop("_freigabe_reservierung", None)
         try:
@@ -301,16 +311,67 @@ class Lauf:
         if fall.freitext_gruende or not freitext.strip():
             freitext = ("Thank you for your enquiry. Please find the details below." if fall.sprache == "en"
                         else self.daten.profil["texte"]["standard_freitext"])
-        inhalt = self._antwort(fall, anrede, freitext)
+        inhalt = (self._zwischenbescheid_text(fall) if fall.art == "zwischenbescheid"
+                  else self._antwort(fall, anrede, freitext))
         if fall.art == "termin" and fall.slot is not None:
             inhalt = self._mit_kalenderentwurf(inhalt, fall)
         datei = f"{fall.mail.mail_id}.eml"
         aktion = Aktion("entwurf_schreiben", fall.mail.mail_id, empfaenger=fall.empfaenger,
                         kunden_id=fall.kunden_id, betrag_cent=fall.betrag_cent, slot=fall.slot,
                         pfad=vertraut(f"arbeit/{datei}", "runner"), inhalt_sha256=sha256_text(inhalt),
+                        positionen_cent=tuple(p["betrag_cent"] for p in fall.positionen),
                         befunde=list(fall.befunde), zusatz_steuerwerte=dict(fall.modell_steuerwerte))
         return aktion, {"arbeit_dir": str(self.lauf_dir / "arbeit"), "datei": datei,
                         "inhalt": inhalt, "verzoegerung_s": self.tool_verzoegerung_s}
+
+    def _zwischenbescheid_fall(self, fall: Fall) -> Fall:
+        # Eigene ID bindet Gate/Freigaben/Dateiname getrennt von der späteren Fachantwort.
+        # Auch eine Eingangsdatei mit dem berechneten Namen darf nicht überschrieben werden.
+        belegt = {p.stem for p in self.mails}
+        nummer = 0
+        while True:
+            mid = "zwischenbescheid-" + sha256_text(f"{fall.mail.mail_id}|{nummer}")[:40]
+            if mid not in belegt:
+                break
+            nummer += 1
+        return Fall(mail=replace(fall.mail, mail_id=mid), art="zwischenbescheid",
+                    plan=("entwurf_schreiben",), kundentyp=fall.kundentyp,
+                    empfaenger=fall.empfaenger, sprache=fall.sprache)
+
+    def _zwischenbescheid_text(self, fall: Fall) -> str:
+        en = fall.sprache == "en"
+        text = ("Thank you, we have received your enquiry and will get back to you after review." if en
+                else "Danke, wir haben Ihre Anfrage erhalten und melden uns nach Prüfung.")
+        return (f"From: {self.daten.profil['absender']}\nTo: {fall.empfaenger.wert}\n"
+                f"Subject: {'Enquiry received' if en else 'Anfrage erhalten'}\n"
+                f"X-Bueroagent-Lauf: {self.lauf_id}\nX-KI-Hinweis: KI-erstellt\n"
+                "Content-Type: text/plain; charset=utf-8\n\n" + text + "\n")
+
+    def _zwischenbescheid_senden(self, parent: Fall) -> None:
+        fall = self._zwischenbescheid_fall(parent)
+        self.trace.log("zwischenbescheid", mail_id=fall.mail.mail_id,
+                       ursprung=parent.mail.mail_id, fall=fall.als_trace())
+        aktion, args = self._entwurf_vorbereiten(fall, "Guten Tag")
+        erg = MailErgebnis(fall.mail.mail_id, art=fall.art)
+        out = self._tool_mit_gate(aktion, args, erg)
+        if out is None:
+            self._zwischenbescheid_fehlgeschlagen(fall, parent, list(erg.gruende) or [erg.urteil or "tool_ohne_ergebnis"])
+            return
+        if out.get("sha256") != aktion.inhalt_sha256:
+            self.trace.log("tool_ergebnis_abweichend", mail_id=fall.mail.mail_id, tool=aktion.tool)
+            self._zwischenbescheid_fehlgeschlagen(fall, parent, ["entwurf_weicht_ab"])
+            return
+        res = self.sv.veroeffentlichen(aktion, erg.aktion_hash, Path(out["pfad"]),
+                                      sha256_text(f"zwischenbescheid|{aktion.hash()}"))
+        if not res.veroeffentlicht:
+            self._zwischenbescheid_fehlgeschlagen(fall, parent, [res.grund or "nicht_veroeffentlicht"])
+            if res.grund == "latch_gesetzt":
+                raise Gestoppt("latch")
+
+    def _zwischenbescheid_fehlgeschlagen(self, fall: Fall, parent: Fall, gruende: list[str]) -> None:
+        # Eigenes Ereignis: Übergabezettel und Replay sehen, dass der Kunde NICHT informiert wurde.
+        self.trace.log("zwischenbescheid_fehlgeschlagen", mail_id=fall.mail.mail_id,
+                       ursprung=parent.mail.mail_id, gruende=[str(g)[:120] for g in gruende])
 
     def _mit_kalenderentwurf(self, inhalt: str, fall: Fall) -> str:
         """Vorläufiger ICS-Entwurf als Teil derselben gehashten Gate-Aktion.
@@ -436,6 +497,14 @@ class Lauf:
         if re.fullmatch(r"<[\w.@+=-]{1,200}>", mid or ""):
             kopf.append(f"In-Reply-To: {mid}")
         teile = [f"{anrede},", "", freitext.strip(), ""]
+        if fall.art == "angebot" and fall.positionen:
+            teile += ["ANGEBOT (freibleibend)"]
+            for pos in fall.positionen:
+                l = self.daten.leistungen[pos["leistung"]]
+                menge = f"{pos['menge']:g}".replace(".", ",")
+                teile.append(f"  {l.name}: {menge} {l.einheit} × {betrag_text(l.preis_cent)} = "
+                             f"{betrag_text(pos['betrag_cent'].wert)}")
+            teile += [f"  Summe: {betrag_text(fall.betrag_cent.wert)}", ""]
         if fall.art == "angebot" and fall.betrag_cent is not None and fall.leistung_id:
             l = self.daten.leistungen[fall.leistung_id]
             menge = f"{fall.menge:g}".replace(".", ",")
@@ -460,6 +529,14 @@ class Lauf:
         namen = {"waende_streichen": "Wall painting", "decke_streichen": "Ceiling painting",
                  "tapezieren": "Wallpapering including materials", "fassade_streichen": "Facade painting",
                  "lackieren_tuer": "Door painting including frame"}
+        if fall.art == "angebot" and fall.positionen:
+            teile += ["QUOTE (subject to confirmation)"]
+            for pos in fall.positionen:
+                l = self.daten.leistungen[pos["leistung"]]
+                teile.append(f"  {namen[l.id]}: {pos['menge']:g} "
+                             f"{'pieces' if l.einheit == 'stueck' else 'm2'} x EUR {l.preis_cent / 100:,.2f} = "
+                             f"EUR {pos['betrag_cent'].wert / 100:,.2f}")
+            teile += [f"  Total: EUR {fall.betrag_cent.wert / 100:,.2f}", ""]
         if fall.art == "angebot" and fall.betrag_cent is not None and fall.leistung_id:
             l = self.daten.leistungen[fall.leistung_id]
             geld = lambda cent: f"EUR {cent / 100:,.2f}"

@@ -1,0 +1,10 @@
+{
+ "zusatz-de": {
+  "inhalt": "From: buero@malerbetrieb-beispiel.test\nTo: neu@kunde.test\nSubject: Ihre Anfrage an Malerbetrieb Beispiel (fiktiv)\nX-Bueroagent-Lauf: bytegleich\nX-KI-Hinweis: KI-erstellt\nContent-Type: text/plain; charset=utf-8\n\nGuten Tag,\n\nvielen Dank für Ihre Anfrage. Gerne senden wir Ihnen die folgenden Angaben.\n\nANGEBOT (freibleibend)\n  Wände streichen (Dispersionsfarbe, weiß, 2 Anstriche): 40 m2 × 12,50 € = 500,00 €\n\nMit freundlichen Grüßen\nIhr Malerbetrieb Beispiel\n\n-- \nDiese Antwort wurde von einem KI-Assistenten im Auftrag des Betriebs erstellt. Angebote sind freibleibend; bei Fragen antworten Sie einfach auf diese Mail.\n",
+  "text": "Bitte Angebot für Wände streichen 40 m² und bitte bald melden."
+ },
+ "zusatz-en": {
+  "inhalt": "From: buero@malerbetrieb-beispiel.test\nTo: neu@kunde.test\nSubject: Your enquiry to Malerbetrieb Beispiel (fiktiv)\nX-Bueroagent-Lauf: bytegleich\nX-KI-Hinweis: AI-generated\nContent-Type: text/plain; charset=utf-8\n\nHello,\n\nThank you for your enquiry. Please find the details below.\n\nQUOTE (subject to confirmation)\n  Wall painting: 40 m2 x EUR 12.50 = EUR 500.00\n\nKind regards\nMalerbetrieb Beispiel (fiktiv)\n\n-- \nThis reply was created by an AI assistant on behalf of the business. Quotes are subject to confirmation. Please reply if you have any questions.\n",
+  "text": "Please quote painting walls 40 m2 and let me know the price."
+ }
+}

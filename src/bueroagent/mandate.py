@@ -129,12 +129,14 @@ class Aktion:
     tool_args_sha256: str | None = None  # bindet Gate-Urteil/Freigabe an die tatsächlichen Tool-Argumente
     befunde: list[str] = field(default_factory=list)
     zusatz_steuerwerte: dict[str, Wert] = field(default_factory=dict)
+    positionen_cent: tuple[Wert, ...] = ()
 
     STEUERFELDER = ("empfaenger", "kunden_id", "betrag_cent", "slot", "pfad")
 
     def steuerwerte(self) -> list[tuple[str, Wert]]:
         out = [(n, getattr(self, n)) for n in self.STEUERFELDER if getattr(self, n) is not None]
         out += sorted(self.zusatz_steuerwerte.items())
+        out += [(f"position_{i}_betrag_cent", w) for i, w in enumerate(self.positionen_cent)]
         return out
 
     def argumente(self) -> dict:
@@ -174,6 +176,15 @@ def pruefe_grenzen(m: Mandat, a: Aktion, jetzt: datetime, *,
             v.append("betrag_ungueltig")
         elif b > m.betrag_hoechstwert_cent:
             v.append("betrag_ueber_hoechstwert")
+    if a.positionen_cent:
+        werte = [w.wert for w in a.positionen_cent]
+        if not 2 <= len(werte) <= 10 or any(type(b) is not int or b < 0 for b in werte):
+            v.append("positionsbetrag_ungueltig")
+        else:
+            if any(b > m.betrag_hoechstwert_cent for b in werte):
+                v.append("positionsbetrag_ueber_hoechstwert")
+            if a.betrag_cent is None or sum(werte) != a.betrag_cent.wert:
+                v.append("positionssumme_abweichend")
     return v
 
 

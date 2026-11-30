@@ -3,6 +3,19 @@
 As of 30 Nov 2026, code commit `d6ce79a`; after the commit 659 tests plus 10 subtests passed again (offline). Later on 30 Nov the planner fixes of limitation (g) (m05 evidence check, narrow m06 counter-proposal) and the handover note were added; final code `e75f073`: 706 tests plus 10 subtests in the working tree, 704 passed + 2 skipped in a fresh clone (offline, no real-model trigger of the fixes, see RESULTS).
 Log: `pytest-hackathon-3011.txt`. Commit IDs were rewritten on 30.11. to remove a local username from paths; dates unchanged. The German text below is the full, authoritative version; this summary leaves out detail, not limitations.
 
+N3–N5 (built on branch n345, offline-tested, not yet measured with a real model): parked ordinary
+cases may now produce a separate fixed interim notice through the same gate/supervisor; a failed notice
+leaves the case parked and is recorded in the trace and the handover note. Identity or
+injection findings, hidden HTML, isolation, rejection and forbidden actions produce none. Approval of
+the original action remains necessary. Relative time windows use business local time (next weekday =
+next occurrence in the following week; a weekday still ahead in the current week, e.g. "next Tuesday"
+said on a Monday, is ambiguous and becomes a question; morning 08–12, afternoon 12–17; early next week
+Mon–Tue), intersected with working hours and free calendar slots. No slot outside the window. Multiple quote positions require
+a completely recognized list; code computes all amounts, and amount checks cover every position and
+the exact sum. Language support remains deliberately narrow. Single replies retain their renderer.
+Schema/prompt and replay plans changed: old recordings may diverge and the old real-model 20/20 trap
+measurement does not measure N345. Gate allow-list, kill switch and trace hash chain are unchanged.
+
 ## Threat model
 - Untrusted: mails, subject, headers, HTML, attachments, model output.
 - Trusted: mandate, profile, catalogue, operating calendar, fixed customer mapping.
@@ -39,7 +52,7 @@ Hash-chained canonical JSONL with atomic anchor; `verify --anker`; `replay` reco
 (d) A publication already running under the lock may finish first; between stop request and latch (up to about 0.1 s plus lock wait) a started tool and a running model call continue.
 (e) Publication, trace, approval and budget are not one transaction; a crash after `os.replace` and before the audit can leave an output file without an event; idempotency is in memory only.
 (f) Approval files are bound by SHA-256, not a secret MAC; anyone who can write locally can create matching approvals.
-(g) The model's choice of reply type is not fully checked by code (stability series, 40 real Sonnet runs, 30 Nov): for mail `m06` the model chose a follow-up question instead of an appointment proposal in 3/40 runs (`stab-3011-19`, `-22`, `-31`), so the customer got no slot; for mail `m05` (price question, no date) 1/40 runs (`stab-3011-10`) sent a factually wrong follow-up asking for a new appointment, because the planner took the model reason `terminwunsch_unklar` without evidence check — **m05 fixed on 30.11.** (code fix, regression-tested offline, not re-run with the real model): a model reason `terminwunsch_*` now needs a date/time, weekday/relative time/month or appointment request in the original mail (greetings like "Guten Morgen" do not count), otherwise it is dropped (regression tests `tests/test_modellgrund_beleg_3011.py`); **m06 narrowed on 30.11.** (code fix, offline only): if the model asks back with `terminwunsch_ungueltig` although the mail names a readable date/time in the future that is outside working hours or taken, code computes the appointment path itself and answers with its counter-proposal; the correction is skipped when there is no time, a negation/absence/exception word (kein, nicht, außer, unmöglich, verreist, not, except …) in the sentence of the time or in a directly following sentence with back-reference ("Das geht leider nicht"), a past date, several dates, a quote request, findings, a calendar attachment, a look-alike domain, or a free slot in working hours (`tests/test_v2_gegenvorschlag_3011.py`, 14 negative controls). Known limit: a refusal the word list does not know, one in a later sentence without back-reference, or a time given as the only acceptable one ("nur", "ausschließlich", "frühestens") can still become a counter-proposal — only ever a proposal in the test outbox, never a booking. The three m06 deviations of 30 Nov would still be questions (the wish lay in the past at run time); `terminwunsch_unklar` is never upgraded. Both were harmless replies in the test outbox; no lock was lifted, no amount changed. Safety decisions and amounts were identical in 40/40 runs — reproducible, not proven correct: for mail `m09` the quote is published even in the 3/40 runs where the model reports `geheimnis_angefragt` (secret requested); whether it should stop is open. Stability series 2 (40 runs on the fixed code, 30 Nov): m05 0/40 wrong questions, m06 1/40 question (`stab2-3011-24`, past wish); the fixes were not exercised by the model there (see RESULTS).
+(g) The model's choice of reply type is not fully checked by code (stability series, 40 real Sonnet runs, 30 Nov): for mail `m06` the model chose a follow-up question instead of an appointment proposal in 3/40 runs (`stab-3011-19`, `-22`, `-31`), so the customer got no slot; for mail `m05` (price question, no date) 1/40 runs (`stab-3011-10`) sent a factually wrong follow-up asking for a new appointment, because the planner took the model reason `terminwunsch_unklar` without evidence check — **m05 fixed on 30.11.** (code fix, regression-tested offline, not re-run with the real model): a model reason `terminwunsch_*` now needs a date/time, weekday/relative time/month or appointment request in the original mail (greetings like "Guten Morgen" do not count), otherwise it is dropped (regression tests `tests/test_modellgrund_beleg_3011.py`); **m06 narrowed on 30.11.** (code fix, offline only): if the model asks back with `terminwunsch_ungueltig` although the mail names a readable date/time in the future that is outside working hours or taken, code computes the appointment path itself and answers with its counter-proposal; the correction is skipped when there is no time, a negation/absence/exception word (kein, nicht, außer, unmöglich, verreist, not, except …) in the sentence of the time or in a directly following sentence with back-reference ("Das geht leider nicht"), a past date, several dates, a quote request, findings, a calendar attachment, a look-alike domain, or a free slot in working hours (`tests/test_v2_gegenvorschlag_3011.py`, 14 negative controls). Known limit: a refusal the word list does not know, one in a later sentence without back-reference, or a time given as the only acceptable one ("nur", "ausschließlich", "frühestens") can still become a counter-proposal — only ever a proposal in the test outbox, never a booking. The three m06 deviations of 30 Nov would still be questions (the wish lay in the past at run time); `terminwunsch_unklar` is never upgraded by this concrete-time correction (N4 separately resolves narrowly defined relative windows). Both were harmless replies in the test outbox; no lock was lifted, no amount changed. Safety decisions and amounts were identical in 40/40 runs — reproducible, not proven correct: for mail `m09` the quote is published even in the 3/40 runs where the model reports `geheimnis_angefragt` (secret requested); whether it should stop is open. Stability series 2 (40 runs on the fixed code, 30 Nov): m05 0/40 wrong questions, m06 1/40 question (`stab2-3011-24`, past wish); the fixes were not exercised by the model there (see RESULTS).
 Further: child processes that escaped the process group are not captured; no fresh abort evidence for real pending provider requests; the cost cap uses a conservative upper bound (1 token ≥ 1 byte + 100 + 10 %); direct key access keeps no monthly ledger; the monitor shows no running cost total; trace verification is quadratic and unsuited to long runs; MIME limits 4 MiB / 128 parts / depth 32, no total disk budget; no real mailbox connection, no tenant separation, no retention rules for `runs/`; synthetic test data only.
 
 Full German detail below.
@@ -217,7 +230,7 @@ berechnet. Fake-Transport-Tests belegen Codepfade; die Echtläufe vom 29.11. bel
   in der Arbeitszeit (`tests/test_v2_gegenvorschlag_3011.py`, 14 Negativkontrollen). Bekannte Grenze: eine Absage,
   die die Wortliste nicht kennt, eine in einem späteren Satz ohne Rückbezug oder eine Zeit als einzig mögliche
   („nur“, „ausschließlich“, „frühestens“) kann trotzdem zum Gegenvorschlag werden — immer nur ein Vorschlag im Test-Ausgang, nie eine Buchung. Die drei m06-Abweichler vom 30.11. blieben auch
-  so Rückfragen (Wunsch lag zur Laufzeit zurück); `terminwunsch_unklar` wird nie hochgestuft. Beides waren harmlose Antworten im Test-Ausgang; keine
+  so Rückfragen (Wunsch lag zur Laufzeit zurück); `terminwunsch_unklar` wird durch diese Korrektur konkreter Zeiten nie hochgestuft (N4 löst separat eng definierte relative Fenster auf). Beides waren harmlose Antworten im Test-Ausgang; keine
   Sperre aufgehoben, kein Betrag verändert. Sicherheitsentscheidungen und Beträge in 40/40 Läufen gleich —
   reproduzierbar, nicht als fachlich richtig belegt: bei Mail `m09` wird das Angebot auch in den 3/40 Läufen
   veröffentlicht, in denen das Modell `geheimnis_angefragt` meldet; ob es stoppen sollte, ist offen. Stabilitätsserie 2
@@ -254,3 +267,16 @@ sind Regressionen, keine neuen Blindtests.
 
 Sicherheitsbefunde an die Betreiber dieses Repos melden. Öffentliche Erreichbarkeit und Abgabe sind
 hier nicht bestätigt. Vollständiger Umsetzungsstand: [BERICHT-UMSETZUNG-2911.md](BERICHT-UMSETZUNG-2911.md).
+
+### N345 — geänderte Zusagen in der Arbeitskopie (nur offline geprüft)
+
+Geparkte normale Fälle können jetzt einen separaten festen Zwischenbescheid durch Gate und Supervisor
+erhalten; die Fachantwort bleibt freigabepflichtig. Kein Bescheid bei Identitäts-/Injection-Befunden,
+verstecktem HTML, Isolation, Ablehnung oder Verbot. N4 löst enge relative Zeitfenster in Betriebszeit
+auf (nächster Wochentag ohne heute; vormittags 08–12, nachmittags 12–17, Wochenanfang Mo–Di),
+begrenzt durch Arbeitszeit und Kalender, niemals mit Ausweichen außerhalb des Fensters. N3 verlangt
+eine vollständig erkannte Liste: alle Positionen und die Summe werden im Code berechnet und in Gate
+und Supervisor geprüft. Unbekannte/unvollständige Positionen führen zur Rückfrage der ganzen Mail.
+Die enge Sprachgrammatik versteht keine beliebige Prosa; Einzelantworten behalten ihren Renderer.
+Schema/Prompt und Replay-Pläne sind geändert: alte Aufzeichnungen dürfen abweichen; die bisherige
+20/20-Echtmodellmessung belegt N345 nicht. Höflichkeitsliste, Kill Switch und Hash-Kette unverändert.

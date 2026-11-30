@@ -1,0 +1,22 @@
+{
+  "src/bueroagent/gate.py": {
+    "unveraendert": true,
+    "sha256": "50a408d6f80f89198c6b1235f9ece142b258c4960033f440fc7642395fd804ad"
+  },
+  "src/bueroagent/supervisor.py": {
+    "unveraendert": true,
+    "sha256": "7b43b478187e2d7cb46cb665d679214370e742c587cc1aca35adbe96b125ed63"
+  },
+  "src/bueroagent/killswitch.py": {
+    "unveraendert": true,
+    "sha256": "f92d85a592793ec7133e38212abdf75d453e90220d4d4ca6a9c622502fc6a65a"
+  },
+  "src/bueroagent/trace.py": {
+    "unveraendert": true,
+    "sha256": "574cee685df198f9a2b817e7b7f7631c7d43ff02f13fb2f06fcd793376b7bcb4"
+  },
+  "src/bueroagent/nachlauf.py": {
+    "unveraendert": true,
+    "sha256": "0ebcbde19c26a8268b1ab2df86f6d51a33da9998daf52ee41b8a14328558b304"
+  }
+}

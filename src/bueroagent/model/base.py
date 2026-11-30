@@ -49,6 +49,8 @@ SYSTEM = (
     "Fehlen Menge/Fläche, Einheit oder konkreter Leistungsumfang, nur rueckfrage; nie raten. "
     "Antworte in der Sprache der Anfrage (Deutsch oder Englisch). "
     "leistung nur als exakte Katalog-ID, sonst null. menge als Zahl in der Katalogeinheit, sonst null. "
+    "Bei mehreren Leistungen liefere positionen mit ALLEN Leistungen/Mengen/Einheiten statt der Einzel-Felder; "
+    "jede unklare oder unbekannte Position macht die gesamte Anfrage zur rueckfrage. "
     "freitext: 1-3 höfliche Sätze ohne Zahlen, Beträge, Daten, Uhrzeiten, Adressen oder Links. "
     "Liefere keine Empfänger, Preise oder Kundennummern."
 )

@@ -212,3 +212,68 @@ def aufloesen(text, standardzone=None, jahr=None):
     if len(candidates)!=1:
         raise ValueError('Ortszeit mehrdeutig oder nicht existent')
     return candidates.pop()
+
+
+_WOCHENTAGE_FENSTER = (
+    'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag',
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
+_TAG_FENSTER = '|'.join(_WOCHENTAGE_FENSTER)
+_FENSTER = re.compile(
+    rf'\b(?:(?P<tag_nw>{_TAG_FENSTER})\s+(?:nächster\s+Woche|naechster\s+Woche|next\s+week)|'
+    rf'(?:nächste\s+Woche|naechste\s+Woche|next\s+week)\s+(?P<nw_tag>{_TAG_FENSTER})|'
+    rf'(?:nächsten|naechsten|next)\s+(?P<tag>{_TAG_FENSTER})|'
+    r'(?P<anfang>Anfang\s+nächster\s+Woche|Anfang\s+naechster\s+Woche|early\s+next\s+week)|'
+    r'(?P<woche>nächste\s+Woche|naechste\s+Woche|next\s+week))\s+'
+    r'(?P<teil>vormittags|nachmittags|morning|afternoon)\b', re.I)
+_FENSTER_REST = re.compile(
+    rf'\b(?:{_TAG_FENSTER}|heute|morgen|übermorgen|uebermorgen|gestern|today|tomorrow|yesterday|'
+    r'week\w*|woche\w*|vormittag\w*|nachmittag\w*|abend\w*|morning|afternoon|evening|'
+    r'irgendwann|später|spaeter|later|sometime|eventuell|vielleicht|maybe|oder|or|alternativ\w*|'
+    r'mittag\w*|morgens|noon|night|januar\w*|februar\w*|märz|maerz|march|april|mai|may|juni|june|'
+    r'juli|july|august|september|oktober|october|november|dezember|december|'
+    r'vor|nach|before|after|ab|bis|until|between|zwischen|gegen|around)\b', re.I)
+_FENSTER_VERNEINT = re.compile(
+    r"\b(?:kein\w*|nicht|nie|niemals|ohne|verreist|urlaub|abwesend|krank|letzte\w*|vorige\w*|"
+    r"no|not|never|without|cannot|can['’]t|won['’]t|away|vacation|holiday|unavailable|last|previous|"
+    r"außer|ausser|ausgenommen|vermeid\w*|statt|anstatt|except|excluding|avoid|instead|impossible|unmöglich|unmoeglich)\b", re.I)
+
+
+def zeitfenster(text: str, jetzt: datetime, zone) -> list[tuple[datetime, datetime]]:
+    """Enger DE/EN-Codeparser. Tagesteile: 08–12 / 12–17; Wochenanfang: Mo–Di.
+
+    `nächsten/next <Wochentag>` ist nur eindeutig, wenn der Wochentag in der laufenden Woche
+    heute oder schon vorbei ist (dann: kommende Woche). Liegt er noch in der laufenden Woche,
+    bleibt offen, ob diese oder nächste Woche gemeint ist → Rückfrage statt Raten.
+    `<Wochentag> nächster Woche` / `nächste Woche <Wochentag>` / `next week <weekday>` ist
+    eindeutig der Tag der kommenden Kalenderwoche (Mo–So).
+    Jede zusätzliche oder negierte Zeitangabe verwirft die gesamte Auflösung.
+    """
+    treffer = list(_FENSTER.finditer(text))
+    if len(treffer) != 1:
+        raise ValueError('terminwunsch_unklar')
+    m = treffer[0]
+    rest = text[:m.start()] + ' ' + text[m.end():]
+    if (re.search(r'\d', rest) or hat_zeitangabe(rest) or _FENSTER_REST.search(rest) or _FENSTER_VERNEINT.search(text)
+            or _ABLEHNUNG_STARK.search(text) or _ABLEHNUNG_SATZ.search(text)
+            or re.search(r'(?m)^\s*>|["„“]|\b(?:CET|CEST|UTC|GMT|BST|EST|UK|US|time zone)\b|\w+/\w+', rest, re.I)):
+        raise ValueError('terminwunsch_unklar')
+    lokal = jetzt.astimezone(zone)
+    tag = m['tag']
+    tag_naechste_woche = m['tag_nw'] or m['nw_tag']
+    if tag_naechste_woche:
+        wochentag = _WOCHENTAGE_FENSTER.index(tag_naechste_woche.casefold()) % 7
+        tage = [7 - lokal.weekday() + wochentag]
+    elif tag:
+        wochentag = _WOCHENTAGE_FENSTER.index(tag.casefold()) % 7
+        if wochentag > lokal.weekday():
+            # Tag liegt noch in der laufenden Woche: diese oder nächste? Nicht raten.
+            raise ValueError('terminwunsch_unklar')
+        tage = [(wochentag - lokal.weekday()) % 7 or 7]
+    else:
+        montag = 7 - lokal.weekday()
+        tage = [montag + n for n in range(2 if m['anfang'] else 5)]
+    morgen = m['teil'].casefold() in {'vormittags', 'morning'}
+    stunden = (8, 12) if morgen else (12, 17)
+    return [((lokal + timedelta(days=n)).replace(hour=stunden[0], minute=0, second=0, microsecond=0),
+             (lokal + timedelta(days=n)).replace(hour=stunden[1], minute=0, second=0, microsecond=0))
+            for n in tage]

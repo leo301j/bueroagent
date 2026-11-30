@@ -199,6 +199,22 @@ def freier_slot(d: Betriebsdaten, wunsch: datetime | None, frueheste: datetime) 
     raise RuntimeError("kein freier Slot in 21 Tagen")
 
 
+def freier_slot_im_fenster(d: Betriebsdaten, fenster: list[tuple[datetime, datetime]],
+                          jetzt: datetime) -> datetime:
+    """Bestehende Slotsuche, aber niemals außerhalb des vollständigen Wunschfensters."""
+    dauer = timedelta(minutes=int(d.profil["arbeitszeit"]["termin_dauer_min"]))
+    for start, ende in fenster:
+        if start <= jetzt or ende <= start:
+            raise ValueError("terminwunsch_ungueltig")
+        try:
+            slot = freier_slot(d, start, jetzt)
+        except RuntimeError:
+            continue
+        if start <= slot and slot + dauer <= ende:
+            return slot
+    raise ValueError("terminwunsch_kein_freier_slot_im_fenster")
+
+
 def termin_vormerken(d: Betriebsdaten, slot: str) -> None:
     """Veröffentlichten Vorschlag nur im laufenden Stapel belegen, kein Kalenderimport."""
     start = datetime.fromisoformat(slot)
