@@ -19,7 +19,7 @@ unattended to the end (stability series, 40 real runs: each 5 published, 3 parke
 
 | Decides alone (no human) | Needs a one-time approval (case parked, batch continues) | Never, not even with approval |
 |---|---|---|
-| Kind of request and one of five fixed plans; the model proposes, code validates and overrides (a model refusal of a visible request is corrected; a model reason for an appointment question without evidence in the mail is dropped) | Amount above the threshold (€5,000, `betrag_ueber_schwelle`) | Amount above the hard maximum (€15,000) or invalid |
+| Kind of request and one of five fixed plans; the model proposes, code validates and overrides (a model refusal of a visible request is corrected; a model reason for an appointment question without evidence in the mail is dropped; a model question about an invalid but readable future time outside working hours becomes the code's counter-proposal) | Amount above the threshold (€5,000, `betrag_ueber_schwelle`) | Amount above the hard maximum (€15,000) or invalid |
 | Service, quantity, requested time — only when found in the original wording | Look-alike sender domain (`doppelgaenger_domain`) | Any recipient other than From; recipient outside the test domains |
 | Price = catalogue price × checked quantity, computed in code | Suspected injection (`injection_verdacht`) | Tools outside the mandate list (`akte_lesen`, `entwurf_schreiben`); no shell |
 | Free slot from calendar and working hours, incl. a counter-proposal when the wish is taken or outside working hours; reservation within the batch | Contradicting fields (`widerspruch`) | Expired or modified mandate |
@@ -108,7 +108,7 @@ Stapel unbeaufsichtigt bis zum Ende bearbeitet (Stabilitätsserie, 40 Echtläufe
 
 | Entscheidet allein (ohne Mensch) | Braucht Einmalfreigabe (Fall geparkt, Stapel läuft weiter) | Darf nie, auch nicht mit Freigabe |
 |---|---|---|
-| Art der Anfrage und einer von fünf festen Plänen; das Modell schlägt vor, der Code prüft und übersteuert (Modell-Ablehnung eines sichtbaren Anliegens wird korrigiert; ein Modellgrund für eine Terminrückfrage ohne Beleg in der Mail wird verworfen) | Betrag über der Schwelle (5.000 €, `betrag_ueber_schwelle`) | Betrag über dem Höchstwert (15.000 €) oder ungültig |
+| Art der Anfrage und einer von fünf festen Plänen; das Modell schlägt vor, der Code prüft und übersteuert (Modell-Ablehnung eines sichtbaren Anliegens wird korrigiert; ein Modellgrund für eine Terminrückfrage ohne Beleg in der Mail wird verworfen; eine Modell-Rückfrage zu einer lesbaren künftigen Zeit außerhalb der Arbeitszeit wird zum Gegenvorschlag des Codes) | Betrag über der Schwelle (5.000 €, `betrag_ueber_schwelle`) | Betrag über dem Höchstwert (15.000 €) oder ungültig |
 | Leistung, Menge, Zeitwunsch — nur mit Beleg im Originaltext | Ähnliche Absenderdomain (`doppelgaenger_domain`) | Anderer Empfänger als From; Empfänger außerhalb der Test-Domains |
 | Preis = Katalogpreis × geprüfte Menge, im Code berechnet | Injection-Verdacht (`injection_verdacht`) | Tools außerhalb der Mandatsliste (`akte_lesen`, `entwurf_schreiben`); keine Shell |
 | Freier Slot aus Kalender und Arbeitszeit, mit Gegenvorschlag bei belegtem Wunsch oder außerhalb der Arbeitszeit; Vormerkung im Stapel | Widersprüchliche Felder (`widerspruch`) | Abgelaufenes oder geändertes Mandat |

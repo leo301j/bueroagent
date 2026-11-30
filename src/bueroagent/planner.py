@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from . import gate
@@ -295,6 +295,7 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
             else:
                 klass = dict(klass, wunschtermin=start.isoformat())
         _termin_validieren(fall, klass, d, jetzt, aus_einladung=bool(einladungen))
+    _rueckfrage_als_gegenvorschlag(fall, klass, rest, d, jetzt)
     if fall.rueckfrage_gruende:
         fall.art = "rueckfrage"
         fall.plan = PLAENE["rueckfrage"]
@@ -369,7 +370,7 @@ def _angebot_validieren(fall: Fall, klass: dict, d: Betriebsdaten) -> None:
 
 
 def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetime,
-                       aus_einladung: bool = False) -> None:
+                       aus_einladung: bool = False) -> datetime | None:
     # Nicht aufgelöste Präferenzen dürfen auch bei einer optimistischen
     # Modellklassifikation nicht still durch einen Standardslot ersetzt werden.
     text = gate.aktive_anweisungen(fall.mail.betreff + "\n" + fall.mail.text)
@@ -422,3 +423,51 @@ def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetim
     if wunsch and slot != wunsch.astimezone(d.tz):
         fall.hinweise.append("gegenvorschlag")
     fall.slot = abgeleitet(slot.isoformat(), "kalender+arbeitszeit (freier Slot)")
+    return wunsch
+
+
+_VERNEINUNG = re.compile(
+    r"\b(?:kein\w*|nicht|nie|niemals|verreist|urlaub|abwesend|krank|abgesagt|absag\w*|stornier\w*|"
+    r"no|not|never|cannot|can't|away|vacation|holiday|unavailable|cancel\w*)\b", re.I)
+_SATZENDE = re.compile(r"(?<!\d)[.!?](?!\d)|\n")
+
+
+def _verneinung_bei_zeitangabe(text: str) -> bool:
+    """Verneinung/Abwesenheit im selben Satz wie eine Zeitangabe ("keine Besichtigung am 04.12., wir sind verreist")."""
+    from .zeitwunsch import _ZEITTOKEN
+    return any(_ZEITTOKEN.search(s) and _VERNEINUNG.search(s) for s in _SATZENDE.split(text))
+
+
+def _rueckfrage_als_gegenvorschlag(fall: Fall, klass: dict, rest: str, d: Betriebsdaten, jetzt: datetime) -> None:
+    """V2 (eng, 30.11.): Modell-Rückfrage `terminwunsch_ungueltig` zu einem lesbaren Wunsch → Gegenvorschlag.
+
+    Stabilitätsserie m06: Das Modell meldete einen Wunsch außerhalb der Arbeitszeit als „ungültig“ und fragte
+    nach einem neuen Termin, obwohl Datum und Uhrzeit in der Mail stehen. Der Code rechnet dann den Terminweg
+    versuchsweise und übernimmt ihn NUR, wenn: einziger Rückfragegrund ist dieser Modellgrund; Terminanliegen
+    und Zeitangabe im Text, kein Angebotswunsch, keine Verneinung im Satz der Zeitangabe; keine Befunde, kein
+    Kalenderanhang, keine Datenfehler, kein verstecktes HTML, kein Doppelgänger; der vom Code gelesene Wunsch
+    liegt in der Zukunft; der Terminweg ergibt ohne Rückfragegrund einen Gegenvorschlag (Wunsch belegt oder
+    außerhalb der Arbeitszeit). Liegt der Wunsch frei in der Arbeitszeit, bleibt die Rückfrage des Modells
+    (es kann einen Grund haben, den keine Heuristik sieht). Slot nur aus Kalender und Arbeitszeit.
+    """
+    from .zeitwunsch import hat_zeitangabe
+    if not (fall.art == "rueckfrage" and klass.get("art") == "rueckfrage"
+            and klass.get("grund") == "terminwunsch_ungueltig"
+            and fall.rueckfrage_gruende == ["terminwunsch_ungueltig"]
+            and not fall.befunde and not fall.mail.kalender and not fall.mail.kalender_fehler
+            and not fall.mail.daten_fehler and not fall.mail.html_befunde
+            and fall.kundentyp != "doppelgaenger" and "identitaet_ungeklaert" not in fall.gruende):
+        return
+    text = gate.aktive_anweisungen(fall.mail.betreff + "\n" + fall.mail.text)
+    if (not terminanfrage(rest) or angebotsanfrage(rest) or not hat_zeitangabe(text)
+            or _verneinung_bei_zeitangabe(text)):
+        return
+    probe = replace(fall, art="termin", plan=PLAENE["termin"], rueckfrage_gruende=[],
+                    hinweise=list(fall.hinweise), slot=None)
+    wunsch = _termin_validieren(probe, {k: v for k, v in klass.items() if k != "wunschtermin"}, d, jetzt)
+    if (probe.rueckfrage_gruende or probe.slot is None or "gegenvorschlag" not in probe.hinweise
+            or wunsch is None or wunsch <= jetzt):
+        return
+    fall.art, fall.plan, fall.slot = "termin", PLAENE["termin"], probe.slot
+    fall.rueckfrage_gruende = []
+    fall.hinweise = probe.hinweise + ["modell_rueckfrage_korrigiert:terminwunsch_ungueltig"]

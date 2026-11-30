@@ -48,9 +48,10 @@ def test_m05_preisfrage_ohne_termin_verwirft_modellgrund(grund):
 
 
 def test_m06_mit_zeitangabe_behaelt_modellgrund():
+    # terminwunsch_unklar: Beleg vorhanden → Grund bleibt (V2 greift nur bei terminwunsch_ungueltig)
     mail = daten.mail_lesen(INBOX / 'm06-termin-sonntag.eml')
-    f, text = _planen(mail, {'art': 'rueckfrage', 'grund': 'terminwunsch_ungueltig'})
-    assert f.art == 'rueckfrage' and 'terminwunsch_ungueltig' in f.rueckfrage_gruende
+    f, text = _planen(mail, {'art': 'rueckfrage', 'grund': 'terminwunsch_unklar'})
+    assert f.art == 'rueckfrage' and 'terminwunsch_unklar' in f.rueckfrage_gruende
     assert not any(h.startswith('modellgrund_ohne_beleg_verworfen') for h in f.hinweise)
     assert 'Termin' in text
 

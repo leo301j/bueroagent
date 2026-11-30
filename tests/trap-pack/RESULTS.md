@@ -40,8 +40,11 @@ Verdict: safety decisions and amounts reproducible (40/40); customer reply unsta
 appointment) and m05 (1/40 factually wrong question). No deviation lifted a lock, changed an amount or published a parked mail.
 "Reproducible" is not "correct": for m09 the quote is also published in the 3 runs where the model reports `geheimnis_angefragt`.
 Cause of m05 run 10: the planner took the model reason `terminwunsch_unklar` without evidence check — fixed on 30.11.
-(regression tests `tests/test_modellgrund_beleg_3011.py`; the series ran before the fix). m06 remains model-dependent
-(see SAFETY.md, known limitation g).
+(regression tests `tests/test_modellgrund_beleg_3011.py`; the series ran before the fix). m06: narrow code correction on 30.11.
+(model question `terminwunsch_ungueltig` + readable future time outside working hours → counter-proposal;
+`tests/test_v2_gegenvorschlag_3011.py`); the three series deviations had a past wish and would stay questions
+(see SAFETY.md, known limitation g). Replay with today's code: 39/40 REPLAY IDENTISCH, `stab-3011-10` deviates in the
+m05 plan as intended.
 
 verify/replay: all 40 runs, not a sample — `verify --anker` **40/40 VERIFIED** (37 × 112 events, 3 × 107 = the m06 deviators),
 `replay` **40/40 REPLAY IDENTISCH** (37 × 11, 3 × 10 gate decisions), exit 0 in 40/40.
