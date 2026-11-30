@@ -427,15 +427,32 @@ def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetim
 
 
 _VERNEINUNG = re.compile(
-    r"\b(?:kein\w*|nicht|nie|niemals|verreist|urlaub|abwesend|krank|abgesagt|absag\w*|stornier\w*|"
-    r"no|not|never|cannot|can't|away|vacation|holiday|unavailable|cancel\w*)\b", re.I)
-_SATZENDE = re.compile(r"(?<!\d)[.!?](?!\d)|\n")
+    r"\b(?:kein\w*|nicht|nie|niemals|verreist|urlaub|abwesend|krank|verhindert|abgesagt|absag\w*|stornier\w*|"
+    r"au(?:ß|ss)er|unm(?:ö|oe)glich|no|not|never|cannot|can't|don't|except|impossible|away|vacation|holiday|"
+    r"unavailable|cancel\w*)\b", re.I)
+# Satzende nur nach einem Wort aus mindestens drei Buchstaben, das keine Wochentags-/Monatsabkürzung ist
+# ("Fr. 04.12." und "Fri. 2026-12-04" bleiben ein Satz); im Zweifel längere Sätze = vorsichtiger.
+_SATZENDE = re.compile(
+    r"(?<=[A-Za-zÄÖÜäöüß]{3})(?<!\bMon)(?<!\bTue)(?<!\bWed)(?<!\bThu)(?<!\bFri)(?<!\bSat)(?<!\bSun)"
+    r"(?<!\bJan)(?<!\bFeb)(?<!\bMar)(?<!\bApr)(?<!\bJun)(?<!\bJul)(?<!\bAug)(?<!\bSep)(?<!\bOct)(?<!\bNov)"
+    r"(?<!\bDec)(?<!\bDez)(?<!\bOkt)(?<!\bbzw)(?<!\busw)(?<!\bggf)\.(?=\s)|[!?]|\n")
+_RUECKBEZUG = re.compile(r"^\s*(?:das|dies|da|dann|so|that|this|it)\b", re.I)
 
 
 def _verneinung_bei_zeitangabe(text: str) -> bool:
-    """Verneinung/Abwesenheit im selben Satz wie eine Zeitangabe ("keine Besichtigung am 04.12., wir sind verreist")."""
+    """Verneinung/Abwesenheit im Satz einer Zeitangabe ("Bitte nicht am Fr. 04.12. um 23 Uhr") oder im direkt
+    folgenden Satz mit Rückbezug ("… um 23 Uhr? Das geht leider nicht.")."""
     from .zeitwunsch import _ZEITTOKEN
-    return any(_ZEITTOKEN.search(s) and _VERNEINUNG.search(s) for s in _SATZENDE.split(text))
+    saetze = _SATZENDE.split(text)
+    for i, s in enumerate(saetze):
+        if not _ZEITTOKEN.search(s):
+            continue
+        if _VERNEINUNG.search(s):
+            return True
+        folge = saetze[i + 1] if i + 1 < len(saetze) else ""
+        if _RUECKBEZUG.search(folge) and _VERNEINUNG.search(folge):
+            return True
+    return False
 
 
 def _rueckfrage_als_gegenvorschlag(fall: Fall, klass: dict, rest: str, d: Betriebsdaten, jetzt: datetime) -> None:

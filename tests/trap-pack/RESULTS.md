@@ -47,7 +47,8 @@ Cause of m05 run 10: the planner took the model reason `terminwunsch_unklar` wit
 m05 plan as intended.
 
 verify/replay: all 40 runs, not a sample — `verify --anker` **40/40 VERIFIED** (37 × 112 events, 3 × 107 = the m06 deviators),
-`replay` **40/40 REPLAY IDENTISCH** (37 × 11, 3 × 10 gate decisions), exit 0 in 40/40.
+`replay` with the code at series time **40/40 REPLAY IDENTISCH** (37 × 11, 3 × 10 gate decisions), exit 0 in 40/40;
+with today's code 39/40 (`stab-3011-10` deviates by design, see above).
 Not covered: other models, other times of day (series ran in 14 minutes), other mailboxes than the 9 demo mails.
 
 ## Mock results (NOT a language model; deterministic offline heuristics)

@@ -71,6 +71,12 @@ def test_m06_terminwunsch_unklar_wird_nicht_korrigiert():
     'Können Sie am 04.12. um 11 Uhr zur Besichtigung kommen?',  # frei in der Arbeitszeit → Modell behält recht
     'Bitte um einen Besichtigungstermin.',
     'Bitte ein Angebot für 30 m2 Wände streichen, Besichtigung am 04.12. um 23 Uhr.',
+    # Gegenlese Fable 30.11.: Abkürzung vor dem Datum, „außer“, „unmöglich“, Verneinung im Folgesatz mit Rückbezug
+    'Bitte nicht am Fr. 04.12. um 23 Uhr zur Besichtigung kommen.',
+    'Besichtigung jederzeit gern, außer am 04.12. um 23 Uhr.',
+    'Am 04.12. um 23 Uhr ist unmöglich, die Besichtigung bitte später.',
+    'Können Sie am 04.12. um 23 Uhr zur Besichtigung kommen? Das geht bei uns leider nicht.',
+    'Please do not visit on Fri. 2026-12-04 at 23:00, we are out.',
 ])
 def test_negativkontrollen_bleiben_rueckfrage(tmp_path, text):
     f = planen(UNGUELTIG, _mail(tmp_path, text), _d(), hilfen.DEMO_START)
