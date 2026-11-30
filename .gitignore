@@ -19,6 +19,9 @@ runs/*
 # Trap Pack roh (CC BY 4.0, Übernahme ins Repo erst mit Namensnennung unter tests/trap-pack/)
 trap_pack_roh/
 
+# Abgabe-Arbeitsordner (Video-Bau, Rohmitschnitte mit Benutzerpfaden) — nur lokal
+abgabe/
+
 # Modelldateien
 *.gguf
 models/

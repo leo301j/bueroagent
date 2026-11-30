@@ -1,6 +1,6 @@
 # Agent: bueroagent
 
-Stand 29.11.2026 · Track **Inbox & Calendar** · MIT.
+Stand 30.11.2026 · Track **Inbox & Calendar** · MIT.
 Pitch: Standardanfragen im Handwerksbüro in kalkulierte Antwortentwürfe und Terminvorschläge
 überführen, innerhalb eines Mandats und mit prüfbarem Aktionsprotokoll.
 
@@ -42,10 +42,13 @@ Echtstart: `uv run agent --modell sonnet --max-usd 0.50`. Tarif nutzungsbasiert 
 2,00 $; ein positives Mandatslimit gilt, wenn kleiner), Höchstkosten-Reservierung vor jedem Versuch,
 Format-Retries = `max_retries_je_aktion` des Mandats (2). Ohne Zugang kein Start (Exit 2), Mock bleibt
 `uv run demo`. Echtlauf 29.11. (9 Mails, 0,0385 $, VERIFIED) und Not-Aus-Lauf: `BERICHT-GELDPFAD-2911.md`.
+Echtlauf 30.11. `echt-video-3011a` (Sonnet, 9 Mails, 19,6 s, 0,0386 $, VERIFIED 112 Ereignisse, REPLAY
+IDENTISCH) und Not-Aus-Lauf `echt-video-3011-stopp` (Exit 3, 0 Veröffentlichungen nach Latch) sind die im
+Video gezeigten Läufe (Zahlen in [README.md](README.md), Laufordner nur lokal).
 Eine `.env` wird nicht vom CLI geladen. Die Mock-Demo benötigt keine Zugangsdaten der Jury.
 
 Als Entwicklungswerkzeuge wurden Claude Code und Codex eingesetzt; sie sind keine Laufzeitabhängigkeit.
-Offline-Prüfungen verwenden Mock, gespeicherte Antworten und Fake-Transporte; die Echtläufe vom 29.11.
+Offline-Prüfungen verwenden Mock, gespeicherte Antworten und Fake-Transporte; die Echtläufe vom 29. und 30.11.
 riefen Claude Sonnet über das Guthaben-Werkzeug des Entwicklers auf.
 
 ## Beobachten, stoppen, prüfen

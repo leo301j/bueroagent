@@ -1,6 +1,14 @@
 # Video — Aufnahmeplan für den Betreiber, maximal 180 Sekunden
 
-Stand 29.11.2026. **Vorbereitet, nicht aufgenommen.** Die folgende lokale Probe ist ausdrücklich Mock.
+**Fassung 30.11.: englische Sprecherstimme, Echtlauf; Terminalbild aus asciicast-Aufnahme des Laufs neu
+gerendert (kein Bildschirmmitschnitt); Drehbuch unten historisch.** Video: VIDEO_LINK_EINSETZEN (150,8 s).
+Gezeigt werden der Echtlauf `echt-video-3011a` (Claude Sonnet, 9 Mails, 19,6 s in Echtzeit, 0,0386 $) mit
+`verify --anker` (VERIFIED, 112 Ereignisse) und `replay` (REPLAY IDENTISCH) desselben Laufs sowie als getrennter
+Lauf die Not-Aus-Szene `echt-video-3011-stopp` (STOP-Datei während des dritten Modellaufrufs, Exit 3,
+0 Veröffentlichungen nach Latch). Einzige Bildänderung: der Benutzerpfad ist abgedeckt. Untertitel und Karten
+englisch, Terminal und Mails deutsch.
+
+Historisches Drehbuch, Stand 29.11.2026: Die folgende lokale Probe ist ausdrücklich Mock.
 Der vollständige unbeaufsichtigte Echtlauf ist seit 29.11. möglich (`uv run agent`, 9 Mails in 21,5 s,
 Beleg `BERICHT-GELDPFAD-2911.md`); für die Aufnahme ersetzt er den Mock-Block (Abschnitt „Echtlauf-Austausch“).
 Die separate Not-Aus-Szene ist ein absichtlich ausgelöster Stopp und gehört nicht mitten in den

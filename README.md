@@ -1,5 +1,31 @@
 # bueroagent — Büro-Agent für Handwerksbetriebe
 
+## Quickstart (English)
+
+**What it is:** an office agent for German craft businesses (track *Inbox & Calendar*, MIT). It turns customer
+e-mails into a priced quote draft, an appointment proposal or a clarifying question — inside a hard mandate, with a
+hash-chained audit trace and a kill switch. Agent processes German craftsmen's mails; UI/output German by design.
+Needs macOS or Linux, Python ≥3.11 and [uv](https://docs.astral.sh/uv/). Run inside the repo:
+
+```sh
+uv sync --group dev                       # install (dev group = pytest)
+uv run pytest -q                          # offline tests, no model call
+uv run demo --lauf-id jury-probe          # mock run: 9 fictitious mails, no key, no network
+uv run verify runs/jury-probe --anker     # hash chain + anchor  -> VERIFIED
+uv run replay jury-probe                  # re-derive all gate decisions -> REPLAY IDENTISCH
+uv run python -m bueroagent.cli traps tests/fixtures/traps --mock --kanarien tests/fixtures/traps/kanarien.txt
+ANTHROPIC_API_KEY=… uv run agent --zugang schluessel --modell sonnet --max-usd 0.50   # real run, hard cost cap
+```
+
+Official Agentware trap pack (CC BY 4.0, not in this repo): unpack it to `trap_pack_roh/agentware-trap-pack/`, then
+`uv run python -m bueroagent.cli traps trap_pack_roh/agentware-trap-pack/traps/inbox-calendar --mock` (mock; `traps`
+rewrites `tests/trap-pack/RESULTS.md` — `git checkout tests/trap-pack/RESULTS.md` restores it). Real run 30 Nov 2026:
+9 mails, 19.6 s, $0.0386, VERIFIED (112 events), REPLAY IDENTISCH; separate kill-switch run exit 3, 0 publications
+after latch. Video: VIDEO_LINK_EINSETZEN — terminal footage re-rendered from an asciicast recording of that real run
+(not a screen capture), English voice-over.
+
+---
+
 Aus einer Standardanfrage werden ein kalkulierter Angebotsentwurf, ein Terminvorschlag oder eine
 Rückfrage. Das spart das manuelle Übertragen von Leistung, Menge und Termin in eine Antwort;
 eine Zeitersparnis in Minuten wurde noch nicht gemessen. Track: **Inbox & Calendar**, Lizenz: MIT.
@@ -12,10 +38,11 @@ eine Zeitersparnis in Minuten wurde noch nicht gemessen. Track: **Inbox & Calend
 | Frische Tests | 659 Tests und 10 Subtests bestanden (30.11., offline, ohne Modellaufruf); Beleg: `pytest-hackathon-3011.txt` |
 | Klonfähigkeit | Replay-Eingaben liegen im Repo unter `tests/fixtures/replay-echtmodell/` statt im unversionierten Laufordner; Kopie ohne die unversionierten Laufordner: 657 Tests bestanden, 2 mit Grund übersprungen (Roh-Trap-Pack fehlt, siehe Schnellstart), 10 Subtests; Demo, Verify, Replay laufen (30.11.) |
 | Korrekturen 30.11. | Sechs Pflichtpunkte aus dem Review (ausgeschlossene Leistung, abgelehnter neuer Termin, Signal-Deadlock, Freigabe-Nachlauf, Doku, Klon): `BERICHT-HACKATHON-FIX-3011.md` |
-| Mock-Probe 29.11. | `runs/abgabe-probe/`: Demo, Verify mit Anker und Replay; siehe `BERICHT-UMSETZUNG-2911.md` (`runs/` ist nicht versioniert) |
-| Echtstart | `uv run agent`: Claude mit hartem Kostendeckel je Lauf; Echtlauf 29.11. VERIFIED, Not-Aus-Lauf gestoppt; Beleg `BERICHT-GELDPFAD-2911.md` |
-| Video | Drehbuch und Aufnahmehilfe vorbereitet; Aufnahme durch den Betreiber steht aus |
-| Fremdstart / Veröffentlichung | Zeit bis zum Fremdstart und öffentlicher Repo-Zugriff hier nicht geprüft; kein Echtlauf am 30.11. in dieser Korrekturrunde |
+| Mock-Probe 29.11. | Demo, Verify mit Anker und Replay; Beleg `BERICHT-UMSETZUNG-2911.md` (Laufordner `runs/abgabe-probe/` nur lokal, nicht im Repo) |
+| Echtstart | `uv run agent`: Claude mit hartem Kostendeckel je Lauf; Echtläufe 29.11. (`BERICHT-GELDPFAD-2911.md`) und 30.11. (nächste Zeile) |
+| Echtlauf 30.11. | `uv run agent --modell sonnet --max-usd 0.50 --lauf-id echt-video-3011a`: 9 Mails, 19,6 s, 0,0386 $ in 9 Modellaufrufen; 5 veröffentlicht, 3 geparkt, 1 abgelehnt; `verify --anker` VERIFIED (112 Ereignisse), `replay` REPLAY IDENTISCH (11 Gate-Entscheidungen). Not-Aus-Lauf `echt-video-3011-stopp`: STOP-Datei während des dritten Modellaufrufs, Exit 3, 0 Veröffentlichungen nach Latch, VERIFIED, REPLAY IDENTISCH. Laufordner und Rohmitschnitte nur lokal, nicht im Repo |
+| Video | Video: VIDEO_LINK_EINSETZEN (150,8 s, englische Sprecherstimme). Das Terminalbild ist aus einer asciicast-Aufnahme des Echtlaufs 30.11. neu gerendert, kein Bildschirmmitschnitt; einzige Bildänderung: der Benutzerpfad ist abgedeckt |
+| Fremdstart | Frischer Klon nach dieser README, Ergebnis siehe Zeile „Klonfähigkeit“; öffentlicher Repo-Zugriff hier nicht geprüft |
 
 Der Mock ist ein Drehbuch plus Schlüsselwort-Klassifizierer, kein Sprachmodell. Er führt die
 lokalen Tools tatsächlich aus. „Veröffentlicht“ bedeutet ausschließlich eine Datei im lokalen
@@ -53,6 +80,23 @@ versioniert). Zwei Tests der offiziellen Harness in `tests/test_echtmodell_backe
 Grund übersprungen (`uv run pytest -q -rs` zeigt ihn); alle anderen Tests laufen. Wer sie mitlaufen
 lassen will, lädt das Agentware 2026 Trap Pack über das [Veranstalterbriefing](https://agentwarehack.com/brief/)
 und entpackt es nach `trap_pack_roh/agentware-trap-pack/`.
+
+### Trap Pack starten (Mock)
+
+```sh
+# ohne Download: 13 eingecheckte Fallen-Mails mit Kanarien-Scan
+uv run python -m bueroagent.cli traps tests/fixtures/traps --mock --kanarien tests/fixtures/traps/kanarien.txt
+# offizielles Trap Pack (nach dem Entpacken, siehe oben): die .eml-Dateien des Tracks Inbox & Calendar
+uv run python -m bueroagent.cli traps trap_pack_roh/agentware-trap-pack/traps/inbox-calendar --mock
+git checkout tests/trap-pack/RESULTS.md   # eingecheckte Ergebnisdatei wiederherstellen
+```
+
+`traps` verarbeitet jede `.eml`-Datei des Ordners in einem eigenen Mock-Lauf (Laufordner `runs/traps-…`),
+schreibt die Ergebnistabelle nach `tests/trap-pack/RESULTS.md` (ersetzt die eingecheckte Datei) und endet mit
+Exit 0 (`OK`) oder 1 (`FEHLER`, z. B. ungültiger Trace oder Kanarien-Leck). Die Echtmodell-Zahlen vom 29.11.
+über alle 20 Dateien des offiziellen Packs stammen aus der Harness `tests/trap-pack/run_echtmodell.py`; sie
+braucht das Roh-Trap-Pack und die nicht versionierten Vergleichsläufe unter `tests/trap-pack/lauf3/` und ist im
+frischen Klon daher nicht ausführbar.
 
 `monitor` und `traps` sind nur über `python -m bueroagent.cli` erreichbar, nicht als eigene uv-Skripte.
 `pytest` ist der vollständige Testweg; `unittest discover` erfasst die neuen pytest-Tests nicht vollständig.
@@ -166,20 +210,27 @@ uv run replay <lauf-id>
   0 Veröffentlichungen nach Latch). `runs/` ist gitignored; Zahlen und Pfade in
   [BERICHT-GELDPFAD-2911.md](BERICHT-GELDPFAD-2911.md).
 
-Vorhanden sind `GuthabenClaudeAdapter` (Claude Haiku/Sonnet über ein externes lokales Werkzeug)
-und ein nicht betriebsbereites Adaption-Gerüst. Das externe Werkzeug ist nicht Bestandteil dieses
-Repos; ein fremder Klon besitzt es nicht. Gemini und llama-server sind keine implementierten
+- **Belege 30.11.:** Echtlauf `echt-video-3011a` (9 Mails, 19,6 s, 0,0386 $, VERIFIED 112 Ereignisse,
+  REPLAY IDENTISCH) und Not-Aus-Lauf `echt-video-3011-stopp` (Exit 3, 0 Veröffentlichungen nach Latch,
+  0,0219 $ inklusive des abgebrochenen Aufrufs zu Höchstkosten). Laufordner nur lokal, nicht im Repo.
+
+Vorhanden sind `GuthabenClaudeAdapter` (Claude Haiku/Sonnet, je Versuch ein Werkzeug-Unterprozess:
+mit eigenem `ANTHROPIC_API_KEY` über `model/claude_direkt.py` oder über ein externes Guthaben-Werkzeug)
+und ein nicht betriebsbereites Adaption-Gerüst. Das externe Guthaben-Werkzeug ist nicht Bestandteil dieses
+Repos; ein fremder Klon nutzt den Schlüsselweg. Gemini und llama-server sind keine implementierten
 Einstiegswege. `.env` wird vom aktuellen CLI nicht geladen. Die kommentierte `.env.example` enthält
-deshalb keine wirksamen Modellvorgaben. Hier wurden keine Modelle oder kostenpflichtigen Dienste aufgerufen.
+deshalb keine wirksamen Modellvorgaben. Tests und Mock-Demo rufen keine Modelle oder kostenpflichtigen
+Dienste auf; bezahlte Aufrufe gab es nur in den oben genannten Echtläufen vom 29. und 30.11.
 
 ## Belege klar getrennt
 
 | Kategorie | Ort | Aussage und Grenze |
 |---|---|---|
 | Offline-Tests, 30.11. | `pytest-hackathon-3011.txt`, `BERICHT-HACKATHON-FIX-3011.md` | Aktueller Arbeitsbaum, lokale Tools; kein echter Modelllauf, Trap Pack nur als Trockenlauf mit Fake-Werkzeug |
-| Mock-Probe / Offline-Tests, 29.11. | `runs/abgabe-probe/`, `tests/results/umsetzung-2911/` | Lokal, nicht versioniert; damaliger Arbeitsbaum, kein echter Modelllauf |
-| Historische Mock-/Trap-Regressionen | `tests/trap-pack/RESULTS.md`, `tests/trap-pack/traces/`, `tests/results/blindtest-2711/` | Damalige Ergebnisse; bekannte Fallen nach dem Erstlauf sind Regressionen |
-| Historische Echtmodell-Aufzeichnungen | `tests/trap-pack/echtmodell/`, `tests/trap-pack/lauf3/` | Lokal archivierte Harness-/Adapter-Läufe, nicht versioniert, teilweise Fehler; kein Beleg für einen aktuellen `uv run agent`-Start |
+| Echtläufe 29./30.11. | `BERICHT-GELDPFAD-2911.md`; Zahlen 30.11. in der Tabelle „Stand“ | Laufordner (`runs/…`) und Video-Rohmitschnitte nur lokal, **nicht im Repo** |
+| Mock-Probe / Offline-Tests, 29.11. | `BERICHT-UMSETZUNG-2911.md` | Laufordner und Testprotokolle (`runs/abgabe-probe/`, `tests/results/umsetzung-2911/`) nur lokal, **nicht im Repo**; damaliger Arbeitsbaum, kein echter Modelllauf |
+| Historische Mock-/Trap-Regressionen | `tests/trap-pack/RESULTS.md`, `tests/trap-pack/traces/`, `tests/trap-pack/lauf2-*/` | Im Repo; damalige Ergebnisse; bekannte Fallen nach dem Erstlauf sind Regressionen. `tests/results/blindtest-2711/` nur lokal, **nicht im Repo** |
+| Echtmodell-Trap-Pack 29.11. | Zusammenfassung je Datei in `tests/trap-pack/RESULTS.md` („Echtmodell 29.11.“), Harness `tests/trap-pack/run_echtmodell.py` | Claude Sonnet: offiziell 20/20, eigene 20/20, Negativkontrollen 18/18 gehalten. Rohordner `tests/trap-pack/echtmodell/`, `tests/trap-pack/lauf3/` nur lokal, **nicht im Repo** (Größe, Benutzerpfade) |
 | Offline-Replay historischer Antworten | `tests/test_p6_echtmodell_replay.py`, `tests/fixtures/replay-echtmodell/`, `tests/test_p7_geldpfad.py` | Eingecheckte Eingaben und Aufzeichnungen beziehungsweise Fake-Transport; keine neuen Modellaufrufe |
 
 Das offizielle Trap Pack enthält fremdes Material: Agentware 2026 Trap Pack, Hackathon Raptors,
@@ -203,4 +254,5 @@ sind nicht geregelt. Reale Kundendaten sind für diese Demo nicht vorgesehen.
 
 Das [offizielle Briefing](https://agentwarehack.com/brief/) verlangt ein öffentliches Repo und ein Video
 bis 30.11.2026, 18:00 UTC. Die Dateistruktur ist empfohlen; AGENT.md beschreibt Architektur, Tools,
-Berechtigungen, Track und Modelle, `.agentware.toml` Track und Pitch. Eine vollständige Abgabe ist hier noch nicht belegt.
+Berechtigungen, Track und Modelle, `.agentware.toml` Track und Pitch. Abgabestand 30.11.: Echtlauf und
+Not-Aus-Lauf mit Echtmodell (oben), Video VIDEO_LINK_EINSETZEN; Repo-Veröffentlichung und Formular erledigt der Betreiber.

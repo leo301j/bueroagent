@@ -1,7 +1,7 @@
 # SAFETY — Sicherheitsmodell des Büro-Agenten
 
-Stand **30.11.2026**, aktueller Arbeitsbaum einschließlich bereits vorhandener uncommitteter Änderungen.
-Kein Gleichheitsanspruch zu einem alten Commit. Frische Offline-Prüfung: **659 Tests plus 10 Subtests**;
+Stand **30.11.2026**, Code-Commit `d5f6f21` (nach dem Commit erneut 659 Tests plus 10 Subtests bestanden).
+Frische Offline-Prüfung: **659 Tests plus 10 Subtests**;
 Log: `pytest-hackathon-3011.txt`, Korrekturen vom 30.11. in `BERICHT-HACKATHON-FIX-3011.md`. Mock-Probe und
 Grenzen des Nachweises stehen in `BERICHT-UMSETZUNG-2911.md`. Historische Echtmodell-Harness-Läufe sind separat archiviert und belegen
 keinen aktuellen Start. Aktueller Echtstart `uv run agent` (Claude, harter Laufdeckel) mit Echtlauf, Not-Aus-Lauf
@@ -18,7 +18,10 @@ Der CLI-Demo-Weg (`uv run demo`, Mock) schreibt ausschließlich lokale Dateien. 
 und kein Kalenderimport. Der Echtstart `uv run agent` ist seit 29.11. im CLI verdrahtet: Er ruft Claude über
 einen eigenen Schlüssel oder ein externes Guthaben-Werkzeug auf und erzeugt damit Modellnetzzugriff und
 Kosten, nur mit hartem Laufdeckel (Abschnitt „Budget und Retry“). Auch er legt Antworten nur im lokalen
-Test-Ausgang ab. In der Korrekturrunde vom 30.11. wurde er nicht aufgerufen.
+Test-Ausgang ab. Am 30.11. lief er auf Commit `d5f6f21` zweimal mit Deckel 0,50 $: Echtlauf `echt-video-3011a`
+(0,0386 $, VERIFIED, REPLAY IDENTISCH) und Not-Aus-Lauf `echt-video-3011-stopp` (STOP-Datei während des dritten
+Modellaufrufs, Exit 3, Stopplatenz 3,5 ms, 0 Veröffentlichungen nach Latch, der abgebrochene Aufruf zu
+Höchstkosten gebucht, VERIFIED, REPLAY IDENTISCH). Laufordner nur lokal, nicht im Repo.
 
 ## Durchsetzung im Code
 
