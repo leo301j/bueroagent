@@ -43,7 +43,7 @@ eine Zeitersparnis in Minuten wurde noch nicht gemessen. Track: **Inbox & Calend
 |---|---|
 | Aktueller Einstieg | `uv run demo`: deterministischer Mock mit 9 fiktiven Mails, lokale Werkzeugaktionen |
 | Frische Tests | 659 Tests und 10 Subtests bestanden (30.11., offline, ohne Modellaufruf); Beleg: `pytest-hackathon-3011.txt`. Nach dem Fix vom 30.11. nachmittags (Modellgrund `terminwunsch_*` nur mit Beleg, `tests/test_modellgrund_beleg_3011.py`): 670 Tests und 10 Subtests bestanden |
-| Klonfähigkeit | Replay-Eingaben liegen im Repo unter `tests/fixtures/replay-echtmodell/` statt im unversionierten Laufordner; Kopie ohne die unversionierten Laufordner: 657 Tests bestanden, 2 mit Grund übersprungen (Roh-Trap-Pack fehlt, siehe Schnellstart), 10 Subtests; Demo, Verify, Replay laufen (30.11.) |
+| Klonfähigkeit | Replay-Eingaben liegen im Repo unter `tests/fixtures/replay-echtmodell/` statt im unversionierten Laufordner; Kopie ohne die unversionierten Laufordner: 657 Tests bestanden, 2 mit Grund übersprungen (Roh-Trap-Pack fehlt, siehe Schnellstart), 10 Subtests; Demo, Verify, Replay laufen (30.11.). Nach dem Fix vom 30.11. nachmittags und der Verlaufsumschreibung im frischen Klon: 668 Tests bestanden, 2 übersprungen (Roh-Trap-Pack fehlt), 10 Subtests |
 | Korrekturen 30.11. | Sechs Pflichtpunkte aus dem Review (ausgeschlossene Leistung, abgelehnter neuer Termin, Signal-Deadlock, Freigabe-Nachlauf, Doku, Klon): `BERICHT-HACKATHON-FIX-3011.md` |
 | Mock-Probe 29.11. | Demo, Verify mit Anker und Replay; Beleg `BERICHT-UMSETZUNG-2911.md` (Laufordner `runs/abgabe-probe/` nur lokal, nicht im Repo) |
 | Echtstart | `uv run agent`: Claude mit hartem Kostendeckel je Lauf; Echtläufe 29.11. (`BERICHT-GELDPFAD-2911.md`) und 30.11. (nächste Zeile) |
