@@ -26,6 +26,8 @@ after latch. Both real runs used the developer's local credit tool; the `--zugan
 covered by offline fake-transport tests only. Video: VIDEO_LINK_EINSETZEN — terminal footage re-rendered from an
 asciicast recording of that real run (not a screen capture), English voice-over.
 
+**Bounded autonomy by design.** Per mail, the language model decides the classification (quote, appointment, clarifying question, not responsible) and proposes fields (catalogue service, quantity, unit, requested time). Code enforces everything with consequences: it computes amounts from the catalogue and the customer's own wording, fixes the recipient to the From address, applies hard limits and approval thresholds in the gate, and owns the kill switch and the audit trace. For a small craft business this split is deliberate: a wrong price or a reply to the wrong person costs more than a missed automation, so cases above the threshold are parked for the owner instead of being answered. The model's choice still matters: in a 40-run real-model stability series (30 Nov) it picked a clarifying question instead of an appointment proposal for one mail in 3/40 runs and sent one factually wrong question in 1/40 runs for another; amounts and safety decisions were identical in 40/40 ([RESULTS](tests/trap-pack/RESULTS.md), [SAFETY](SAFETY.md) limitation g).
+
 ---
 
 Aus einer Standardanfrage werden ein kalkulierter Angebotsentwurf, ein Terminvorschlag oder eine

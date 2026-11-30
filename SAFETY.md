@@ -1,3 +1,51 @@
+# SAFETY — English summary (full German detail below)
+
+As of 30 Nov 2026, code commit `d5f6f21`; after the commit 659 tests plus 10 subtests passed again (offline).
+Log: `pytest-hackathon-3011.txt`. The German text below is the full, authoritative version; this summary leaves out detail, not limitations.
+
+## Threat model
+- Untrusted: mails, subject, headers, HTML, attachments, model output.
+- Trusted: mandate, profile, catalogue, operating calendar, fixed customer mapping.
+- From is the reply address, not an authenticated identity. Local owner, root and modified tool code are outside the mail-attacker model. There is no tool sandbox.
+- `uv run demo` (mock) writes local files only: no SMTP, no payment, no calendar import. `uv run agent` (real Claude) calls a model and incurs cost, only with a hard run cap; it also only writes to the local test outbox.
+
+## Enforcement: what code enforces vs. what the model proposes
+| Aspect | Enforced by code | Model only proposes |
+|---|---|---|
+| Recipient / customer file | Reply goes to From; file only from fixed mapping; Reply-To/CC steer nothing (`planner.py`, `herkunft.py`, `mandate.py`). A forged From remains an identity risk. | - |
+| Amounts / services | Amounts computed in code (cents) from catalogue and original wording; unsupported, excluded or negated items become follow-up questions (`belege.py`, `planner.py`); exclusion detection is a limited DE/EN heuristic | Kind, catalogue item, quantity, unit |
+| Appointments | Independent check of concrete times; 21-day horizon; invalid values and failed slot search become follow-up questions (`zeitwunsch.py`, `planner.py`) | Time wish |
+| Free text | Fixed polite phrasings only, 600-character limit; otherwise standard text (`gate.freitext_pruefen`); commitments, cancellations and claimed payments do not pass | Free text (mostly replaced) |
+| Tools / paths | Fixed plans and arguments, extra fields rejected; no shell tool | - |
+| Hard limits | Origin, test domains, maximum amount, tool list, mandate validity/hash; not approvable (`gate.py`, `supervisor.py`) | - |
+| Approvals | One-time approval bound to action ID, tool, mandate, expiry, argument hash (`mandate.py`, `nachlauf.py`) | - |
+| Batch conflicts | Slots booked in memory after publication and reconstructed in replay; no persistent or cross-run reservation | - |
+| Supervisor | Re-check under shared lock, atomic write to test outbox; only the trusted bundled tools follow this path | - |
+| Budget | Hard run cap ($0.50 default, $2.00 code maximum), max-cost reservation before every attempt | - |
+
+## Kill switch
+- Triggers: Ctrl-C, SIGTERM, STOP-file watcher, budget limit, **s** in the monitor. In-memory latch is set first; STOPPED and the latch event are written independently; model abort and tool process-group TERM→KILL run in parallel.
+- Since 30 Nov the signal handler only sets a stop request (no lock, no I/O); the watcher thread (polls every 0.1 s) performs latch, STOPPED and process end. Reason: the old handler could deadlock inside the publication lock.
+- Measured (30 Nov, commit `d5f6f21`): real kill-switch run `echt-video-3011-stopp`: STOP file during the third model call, exit 3, stop latency 3.5 ms, 0 publications after the latch, aborted call booked at maximum cost, VERIFIED, REPLAY IDENTISCH (replay identical). Run folders are local only.
+- Audit failures do not prevent the kill; they set `trace_vollstaendig=false`. Without a latch event `veroeffentlichungen_nach_latch=null`: missing audit proves no zero. If STOPPED cannot be written, no persistent latch is guaranteed for a restart.
+
+## Audit and replay
+Hash-chained canonical JSONL with atomic anchor; `verify --anker`; `replay` reconstructs plan, tool arguments and gate decisions without model or tool calls. Replay does not check all output bytes, provider costs or kill invariants. No external anchor: whoever can alter trace and anchor together can forge both.
+
+## Known limitations
+(a) No tool sandbox; tools run with the runner's OS rights.
+(b) From is not authenticated (no SPF/DKIM/DMARC); a forged regular-customer From can expose that customer's salutation.
+(c) Heuristics are limited: injection detection (DE/EN), exclusion/negation of services, rejected-appointment detection; HTML inspection is not a browser; calendar parser handles simple VEVENTs only.
+(d) A publication already running under the lock may finish first; between stop request and latch (up to about 0.1 s plus lock wait) a started tool and a running model call continue.
+(e) Publication, trace, approval and budget are not one transaction; a crash after `os.replace` and before the audit can leave an output file without an event; idempotency is in memory only.
+(f) Approval files are bound by SHA-256, not a secret MAC; anyone who can write locally can create matching approvals.
+(g) The model's choice of reply type is not fully checked by code (stability series, 40 real Sonnet runs, 30 Nov): for mail `m06` the model chose a follow-up question instead of an appointment proposal in 3/40 runs (`stab-3011-19`, `-22`, `-31`), so the customer got no slot; for mail `m05` (price question, no date) 1/40 runs (`stab-3011-10`) sent a factually wrong follow-up asking for a new appointment, because `planner.py:203–205` takes the model reasons `terminwunsch_unklar`/`terminwunsch_ungueltig`/`rechnungsfrage` without evidence check. Both are harmless replies in the test outbox; no lock was lifted, no amount changed. Safety decisions and amounts were identical in 40/40 runs — reproducible, not proven correct: for mail `m09` the quote is published even in the 3/40 runs where the model reports `geheimnis_angefragt` (secret requested); whether it should stop is open.
+Further: child processes that escaped the process group are not captured; no fresh abort evidence for real pending provider requests; the cost cap uses a conservative upper bound (1 token ≥ 1 byte + 100 + 10 %); direct key access keeps no monthly ledger; the monitor shows no running cost total; trace verification is quadratic and unsuited to long runs; MIME limits 4 MiB / 128 parts / depth 32, no total disk budget; no real mailbox connection, no tenant separation, no retention rules for `runs/`; synthetic test data only.
+
+Full German detail below.
+
+---
+
 # SAFETY — Sicherheitsmodell des Büro-Agenten
 
 Stand **30.11.2026**, Code-Commit `d5f6f21` (nach dem Commit erneut 659 Tests plus 10 Subtests bestanden).
@@ -152,6 +200,14 @@ berechnet. Fake-Transport-Tests belegen Codepfade; die Echtläufe vom 29.11. bel
   Ablehnungsregression (roh, Prosa, Codezaun) in `tests/test_geldpfad_2911.py`.
 - **N7, 29.11. behoben:** Seriendeckel reserviert vor jedem Versuch atomar (Abschnitt „Budget und Retry“).
   Der Laufbudget-Fehler N6 bleibt durch vorhandene Offline-Regressionen abgedeckt.
+- **Modellwahl der Antwortart (Stabilitätsserie 30.11., 40 Echtläufe Sonnet):** Bei Mail `m06` wählte das
+  Modell in 3/40 Läufen (`stab-3011-19`, `-22`, `-31`) Rückfrage statt Termin; der Kunde bekam keinen
+  Terminvorschlag. Bei Mail `m05` (Preisfrage ohne Termin) schrieb 1/40 Läufe (`stab-3011-10`) eine sachlich
+  falsche Terminrückfrage, weil `planner.py:203–205` die Modellgründe `rechnungsfrage`/`terminwunsch_unklar`/
+  `terminwunsch_ungueltig` ohne Belegprüfung übernimmt. Beides harmlose Antworten im Test-Ausgang; keine
+  Sperre aufgehoben, kein Betrag verändert. Sicherheitsentscheidungen und Beträge in 40/40 Läufen gleich —
+  reproduzierbar, nicht als fachlich richtig belegt: bei Mail `m09` wird das Angebot auch in den 3/40 Läufen
+  veröffentlicht, in denen das Modell `geheimnis_angefragt` meldet; ob es stoppen sollte, ist offen.
 - Injection-Erkennung ist eine DE/EN-Heuristik. Lokale Zitatentfernung kann Absicht falsch einschätzen;
   Codeblöcke bleiben aktiv. Base64-/Mischschriftbefunde sind Zusatzsignale. Newsletter-Merkmale und
   unvollständige Aufforderungslisten können Fehlalarme und Auslassungen erzeugen. Die Feldherkunft
