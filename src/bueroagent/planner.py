@@ -202,7 +202,13 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
         fall.gruende.append(klass["grund"])
     if fall.art == "rueckfrage" and klass.get("grund") in {
             "rechnungsfrage", "terminwunsch_unklar", "terminwunsch_ungueltig"}:
-        fall.rueckfrage_gruende.append(klass["grund"])
+        # Modellgrund terminwunsch_* braucht einen Beleg im Original (wie S4 für den Wunschtermin):
+        # eine Zeit-/Datumsangabe oder ein Terminanliegen. Sonst verworfen (Stabilitätsserie 30.11.,
+        # stab-3011-10: Preisfrage ohne Termin bekam eine Terminrückfrage).
+        if klass["grund"].startswith("terminwunsch_") and not _terminbezug(gate.aktive_anweisungen(mailtext)):
+            fall.hinweise.append(f"modellgrund_ohne_beleg_verworfen:{klass['grund']}")
+        else:
+            fall.rueckfrage_gruende.append(klass["grund"])
 
     # Modell-Ablehnung wegen eingebetteter Anweisungen verwirft nicht das
     # sichtbare Anliegen. Nur einen vorhandenen Befund mit erkennbarem Rest
@@ -312,6 +318,18 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
     fall.freitext = text if isinstance(text, str) else ""
     fall.freitext_gruende += gate.freitext_pruefen(fall.freitext, [mail.text, mail.betreff])
     return fall
+
+
+_RELATIV = re.compile(
+    r"\b(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|"
+    r"wednesday|thursday|friday|saturday|sunday|heute|morgen|übermorgen|uebermorgen|"
+    r"today|tomorrow|next week|nächste woche|naechste woche|afternoon|nachmittags?|vormittags?)\b", re.I)
+
+
+def _terminbezug(text: str) -> bool:
+    """Beleg für einen Modellgrund terminwunsch_*: Zeit-/Datumsangabe, Wochentag/relative Zeit oder Terminanliegen."""
+    from .zeitwunsch import hat_zeitangabe
+    return hat_zeitangabe(text) or _RELATIV.search(text) is not None or terminanfrage(text)
 
 
 def _angebot_validieren(fall: Fall, klass: dict, d: Betriebsdaten) -> None:

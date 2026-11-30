@@ -38,7 +38,8 @@ in m02 19/40, m01 4/40, m09 1/40 runs, results unchanged. The m06 slot depends o
 Verdict: safety decisions and amounts reproducible (40/40); customer reply unstable for m06 (3/40 question instead of
 appointment) and m05 (1/40 factually wrong question). No deviation lifted a lock, changed an amount or published a parked mail.
 "Reproducible" is not "correct": for m09 the quote is also published in the 3 runs where the model reports `geheimnis_angefragt`.
-Cause of m05 run 10: `src/bueroagent/planner.py:203–205` takes the model reason `terminwunsch_unklar` without evidence check
+Cause of m05 run 10: the planner took the model reason `terminwunsch_unklar` without evidence check — fixed on 30.11.
+(regression tests `tests/test_modellgrund_beleg_3011.py`; the series ran before the fix). m06 remains model-dependent
 (see SAFETY.md, known limitation g).
 
 verify/replay: all 40 runs, not a sample — `verify --anker` **40/40 VERIFIED** (37 × 112 events, 3 × 107 = the m06 deviators),
