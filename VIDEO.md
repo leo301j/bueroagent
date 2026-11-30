@@ -2,6 +2,9 @@
 
 **Fassung 30.11.: englische Sprecherstimme, Echtlauf; Terminalbild aus asciicast-Aufnahme des Laufs neu
 gerendert (kein Bildschirmmitschnitt); Drehbuch unten historisch.** Video: VIDEO_LINK_EINSETZEN (150,8 s).
+
+The new video runs (`video-en-3011a`, `video-en-3011-stop`) and stability series 2 ran on code `7054250`; the final code `e75f073` only adds a stricter negation check to the narrow m06 correction — replaying all 40 series-2 runs and the video runs on it gives REPLAY IDENTISCH.
+
 Gezeigt werden der Echtlauf `echt-video-3011a` (Claude Sonnet, 9 Mails, 19,6 s in Echtzeit, 0,0386 $) mit
 `verify --anker` (VERIFIED, 112 Ereignisse) und `replay` (REPLAY IDENTISCH) desselben Laufs sowie als getrennter
 Lauf die Not-Aus-Szene `echt-video-3011-stopp` (STOP-Datei während des dritten Modellaufrufs, Exit 3,
