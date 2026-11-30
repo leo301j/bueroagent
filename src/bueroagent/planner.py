@@ -323,12 +323,18 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
 _RELATIV = re.compile(
     r"\b(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|"
     r"wednesday|thursday|friday|saturday|sunday|heute|morgen|übermorgen|uebermorgen|"
-    r"today|tomorrow|next week|nächste woche|naechste woche|afternoon|nachmittags?|vormittags?)\b", re.I)
+    r"today|tomorrow|next week|nächste woche|naechste woche|afternoon|nachmittags?|vormittags?|"
+    r"wochenende|weekend|besichtig\w*|vorbeikomm\w*|januar|februar|märz|maerz|april|mai|juni|juli|august|"
+    r"september|oktober|november|dezember|january|february|march|june|july|october|december)\b", re.I)
+# Grußformeln sind kein Zeitbezug ("Guten Morgen, was kostet …" → kein Beleg).
+_GRUSS = re.compile(r"\b(?:guten\s+morgen|good\s+morning|schönen\s+tag|schoenen\s+tag|"
+                    r"schönes\s+wochenende|schoenes\s+wochenende|nice\s+weekend|have\s+a\s+good\s+weekend)\b", re.I)
 
 
 def _terminbezug(text: str) -> bool:
-    """Beleg für einen Modellgrund terminwunsch_*: Zeit-/Datumsangabe, Wochentag/relative Zeit oder Terminanliegen."""
+    """Beleg für einen Modellgrund terminwunsch_*: Zeit-/Datumsangabe, Wochentag/relative Zeit/Monat oder Terminanliegen."""
     from .zeitwunsch import hat_zeitangabe
+    text = _GRUSS.sub(" ", text)
     return hat_zeitangabe(text) or _RELATIV.search(text) is not None or terminanfrage(text)
 
 

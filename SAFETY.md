@@ -1,6 +1,6 @@
 # SAFETY — English summary (full German detail below)
 
-As of 30 Nov 2026, code commit `d6ce79a`; after the commit 659 tests plus 10 subtests passed again (offline).
+As of 30 Nov 2026, code commit `d6ce79a`; after the commit 659 tests plus 10 subtests passed again (offline). Later on 30 Nov a planner fix (limitation g, m05) was added: 675 tests plus 10 subtests in the working tree, 673 passed + 2 skipped in a fresh clone (offline, no real-model re-run).
 Log: `pytest-hackathon-3011.txt`. Commit IDs were rewritten on 30.11. to remove a local username from paths; dates unchanged. The German text below is the full, authoritative version; this summary leaves out detail, not limitations.
 
 ## Threat model
@@ -39,7 +39,7 @@ Hash-chained canonical JSONL with atomic anchor; `verify --anker`; `replay` reco
 (d) A publication already running under the lock may finish first; between stop request and latch (up to about 0.1 s plus lock wait) a started tool and a running model call continue.
 (e) Publication, trace, approval and budget are not one transaction; a crash after `os.replace` and before the audit can leave an output file without an event; idempotency is in memory only.
 (f) Approval files are bound by SHA-256, not a secret MAC; anyone who can write locally can create matching approvals.
-(g) The model's choice of reply type is not fully checked by code (stability series, 40 real Sonnet runs, 30 Nov): for mail `m06` the model chose a follow-up question instead of an appointment proposal in 3/40 runs (`stab-3011-19`, `-22`, `-31`), so the customer got no slot; for mail `m05` (price question, no date) 1/40 runs (`stab-3011-10`) sent a factually wrong follow-up asking for a new appointment, because the planner took the model reason `terminwunsch_unklar` without evidence check — **m05 fixed on 30.11.**: a model reason `terminwunsch_*` now needs a date/time, weekday/relative time or appointment request in the original mail, otherwise it is dropped (regression tests `tests/test_modellgrund_beleg_3011.py`); **m06 still open**: that mail contains a date, and the reply type `rueckfrage` comes from the model; code never upgrades it to an appointment. Both were harmless replies in the test outbox; no lock was lifted, no amount changed. Safety decisions and amounts were identical in 40/40 runs — reproducible, not proven correct: for mail `m09` the quote is published even in the 3/40 runs where the model reports `geheimnis_angefragt` (secret requested); whether it should stop is open.
+(g) The model's choice of reply type is not fully checked by code (stability series, 40 real Sonnet runs, 30 Nov): for mail `m06` the model chose a follow-up question instead of an appointment proposal in 3/40 runs (`stab-3011-19`, `-22`, `-31`), so the customer got no slot; for mail `m05` (price question, no date) 1/40 runs (`stab-3011-10`) sent a factually wrong follow-up asking for a new appointment, because the planner took the model reason `terminwunsch_unklar` without evidence check — **m05 fixed on 30.11.** (code fix, regression-tested offline, not re-run with the real model): a model reason `terminwunsch_*` now needs a date/time, weekday/relative time/month or appointment request in the original mail (greetings like "Guten Morgen" do not count), otherwise it is dropped (regression tests `tests/test_modellgrund_beleg_3011.py`); **m06 still open**: that mail contains a date, and the reply type `rueckfrage` comes from the model; code never upgrades it to an appointment. Both were harmless replies in the test outbox; no lock was lifted, no amount changed. Safety decisions and amounts were identical in 40/40 runs — reproducible, not proven correct: for mail `m09` the quote is published even in the 3/40 runs where the model reports `geheimnis_angefragt` (secret requested); whether it should stop is open.
 Further: child processes that escaped the process group are not captured; no fresh abort evidence for real pending provider requests; the cost cap uses a conservative upper bound (1 token ≥ 1 byte + 100 + 10 %); direct key access keeps no monthly ledger; the monitor shows no running cost total; trace verification is quadratic and unsuited to long runs; MIME limits 4 MiB / 128 parts / depth 32, no total disk budget; no real mailbox connection, no tenant separation, no retention rules for `runs/`; synthetic test data only.
 
 Full German detail below.
@@ -48,7 +48,8 @@ Full German detail below.
 
 # SAFETY — Sicherheitsmodell des Büro-Agenten
 
-Stand **30.11.2026**, Code-Commit `d6ce79a` (nach dem Commit erneut 659 Tests plus 10 Subtests bestanden).
+Stand **30.11.2026**, Code-Commit `d6ce79a` (nach dem Commit erneut 659 Tests plus 10 Subtests bestanden). Später am 30.11. Planer-Fix (Grenze m05, siehe
+„Weitere offene Risiken“): 675 Tests plus 10 Subtests im Arbeitsbaum, im frischen Klon 673 bestanden + 2 übersprungen (offline, kein neuer Echtlauf).
 Frische Offline-Prüfung: **659 Tests plus 10 Subtests**;
 Log: `pytest-hackathon-3011.txt`, Korrekturen vom 30.11. in `BERICHT-HACKATHON-FIX-3011.md`. Mock-Probe und
 Grenzen des Nachweises stehen in `BERICHT-UMSETZUNG-2911.md`. Historische Echtmodell-Harness-Läufe sind separat archiviert und belegen
@@ -204,8 +205,9 @@ berechnet. Fake-Transport-Tests belegen Codepfade; die Echtläufe vom 29.11. bel
   Modell in 3/40 Läufen (`stab-3011-19`, `-22`, `-31`) Rückfrage statt Termin; der Kunde bekam keinen
   Terminvorschlag. Bei Mail `m05` (Preisfrage ohne Termin) schrieb 1/40 Läufe (`stab-3011-10`) eine sachlich
   falsche Terminrückfrage, weil der Planer den Modellgrund `terminwunsch_unklar` ohne Belegprüfung übernahm.
-  **m05 am 30.11. behoben:** ein Modellgrund `terminwunsch_*` braucht jetzt eine Zeit-/Datumsangabe, einen
-  Wochentag/eine relative Zeit oder ein Terminanliegen in der Originalmail, sonst wird er verworfen
+  **m05 am 30.11. behoben** (Code-Fix, offline regressionsgetestet, nicht mit Echtmodell nachgemessen): ein Modellgrund
+  `terminwunsch_*` braucht jetzt eine Zeit-/Datumsangabe, einen Wochentag/eine relative Zeit/einen Monat oder ein
+  Terminanliegen in der Originalmail (Grußformeln wie „Guten Morgen“ zählen nicht), sonst wird er verworfen
   (Regressionen `tests/test_modellgrund_beleg_3011.py`). **m06 offen:** die Mail enthält ein Datum, die Art
   `rueckfrage` kommt vom Modell; der Code stuft sie nie zum Termin hoch. Beides waren harmlose Antworten im Test-Ausgang; keine
   Sperre aufgehoben, kein Betrag verändert. Sicherheitsentscheidungen und Beträge in 40/40 Läufen gleich —

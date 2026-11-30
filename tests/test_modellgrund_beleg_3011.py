@@ -73,8 +73,20 @@ def test_terminbezug_im_text_behaelt_modellgrund(tmp_path, text):
 
 
 @pytest.mark.parametrize('text', [
+    'Anfang Dezember bräuchten wir jemanden für das Treppenhaus.',
+    'Am Wochenende wäre gut.',
+    'Könnten Sie sich die Wände einmal ansehen und besichtigen?',
+])
+def test_monat_wochenende_besichtigen_behalten_modellgrund(tmp_path, text):
+    f, _ = _planen(_mail(tmp_path, text), {'art': 'rueckfrage', 'grund': 'terminwunsch_unklar'})
+    assert 'terminwunsch_unklar' in f.rueckfrage_gruende
+
+
+@pytest.mark.parametrize('text', [
     'Was kostet es, das Wohnzimmer streichen zu lassen?',
     'How much would it cost to paint two rooms?',
+    'Guten Morgen, was kostet es, zwei Zimmer streichen zu lassen? Schönes Wochenende!',
+    'Good morning, how much is painting a hallway?',
 ])
 def test_ohne_terminbezug_kein_terminwunsch(tmp_path, text):
     f, antwort = _planen(_mail(tmp_path, text), {'art': 'rueckfrage', 'grund': 'terminwunsch_unklar'})
