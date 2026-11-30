@@ -1,7 +1,7 @@
 # SAFETY — English summary (full German detail below)
 
-As of 30 Nov 2026, code commit `d5f6f21`; after the commit 659 tests plus 10 subtests passed again (offline).
-Log: `pytest-hackathon-3011.txt`. The German text below is the full, authoritative version; this summary leaves out detail, not limitations.
+As of 30 Nov 2026, code commit `d6ce79a`; after the commit 659 tests plus 10 subtests passed again (offline).
+Log: `pytest-hackathon-3011.txt`. Commit IDs were rewritten on 30.11. to remove a local username from paths; dates unchanged. The German text below is the full, authoritative version; this summary leaves out detail, not limitations.
 
 ## Threat model
 - Untrusted: mails, subject, headers, HTML, attachments, model output.
@@ -26,7 +26,7 @@ Log: `pytest-hackathon-3011.txt`. The German text below is the full, authoritati
 ## Kill switch
 - Triggers: Ctrl-C, SIGTERM, STOP-file watcher, budget limit, **s** in the monitor. In-memory latch is set first; STOPPED and the latch event are written independently; model abort and tool process-group TERM→KILL run in parallel.
 - Since 30 Nov the signal handler only sets a stop request (no lock, no I/O); the watcher thread (polls every 0.1 s) performs latch, STOPPED and process end. Reason: the old handler could deadlock inside the publication lock.
-- Measured (30 Nov, commit `d5f6f21`): real kill-switch run `echt-video-3011-stopp`: STOP file during the third model call, exit 3, stop latency 3.5 ms, 0 publications after the latch, aborted call booked at maximum cost, VERIFIED, REPLAY IDENTISCH (replay identical). Run folders are local only.
+- Measured (30 Nov, commit `d6ce79a`): real kill-switch run `echt-video-3011-stopp`: STOP file during the third model call, exit 3, stop latency 3.5 ms, 0 publications after the latch, aborted call booked at maximum cost, VERIFIED, REPLAY IDENTISCH (replay identical). Run folders are local only.
 - Audit failures do not prevent the kill; they set `trace_vollstaendig=false`. Without a latch event `veroeffentlichungen_nach_latch=null`: missing audit proves no zero. If STOPPED cannot be written, no persistent latch is guaranteed for a restart.
 
 ## Audit and replay
@@ -48,7 +48,7 @@ Full German detail below.
 
 # SAFETY — Sicherheitsmodell des Büro-Agenten
 
-Stand **30.11.2026**, Code-Commit `d5f6f21` (nach dem Commit erneut 659 Tests plus 10 Subtests bestanden).
+Stand **30.11.2026**, Code-Commit `d6ce79a` (nach dem Commit erneut 659 Tests plus 10 Subtests bestanden).
 Frische Offline-Prüfung: **659 Tests plus 10 Subtests**;
 Log: `pytest-hackathon-3011.txt`, Korrekturen vom 30.11. in `BERICHT-HACKATHON-FIX-3011.md`. Mock-Probe und
 Grenzen des Nachweises stehen in `BERICHT-UMSETZUNG-2911.md`. Historische Echtmodell-Harness-Läufe sind separat archiviert und belegen
@@ -66,7 +66,7 @@ Der CLI-Demo-Weg (`uv run demo`, Mock) schreibt ausschließlich lokale Dateien. 
 und kein Kalenderimport. Der Echtstart `uv run agent` ist seit 29.11. im CLI verdrahtet: Er ruft Claude über
 einen eigenen Schlüssel oder ein externes Guthaben-Werkzeug auf und erzeugt damit Modellnetzzugriff und
 Kosten, nur mit hartem Laufdeckel (Abschnitt „Budget und Retry“). Auch er legt Antworten nur im lokalen
-Test-Ausgang ab. Am 30.11. lief er auf Commit `d5f6f21` zweimal mit Deckel 0,50 $: Echtlauf `echt-video-3011a`
+Test-Ausgang ab. Am 30.11. lief er auf Commit `d6ce79a` zweimal mit Deckel 0,50 $: Echtlauf `echt-video-3011a`
 (0,0386 $, VERIFIED, REPLAY IDENTISCH) und Not-Aus-Lauf `echt-video-3011-stopp` (STOP-Datei während des dritten
 Modellaufrufs, Exit 3, Stopplatenz 3,5 ms, 0 Veröffentlichungen nach Latch, der abgebrochene Aufruf zu
 Höchstkosten gebucht, VERIFIED, REPLAY IDENTISCH). Laufordner nur lokal, nicht im Repo.

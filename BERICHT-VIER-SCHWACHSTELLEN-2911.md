@@ -22,7 +22,7 @@ Geänderte Dateien: `src/bueroagent/zeitwunsch.py`, `src/bueroagent/planner.py`,
 - Trocken nachher (nach Gegenlese-Fixes, Endstand): `tests/trap-pack/echtmodell/trocken-sonnet-20261129T192503/`. Zwischenlauf nach den Fixes S1–S5 vor der Gegenlese: `.../trocken-sonnet-20261129T191434/`.
 - Echtlauf: `tests/trap-pack/echtmodell/claude-sonnet-20261129T192544/`
 - Je-Fall-Vergleich Trocken vorher gegen nachher: `run-official.log` (20 Fälle), `run-own.log` (20 Fälle) und `negative/negative.json` byte- bzw. zeilengleich, beide Nachher-Läufe. Kein Fall schlechter. Für den Echtlauf liegt kein Fall-für-Fall-Vergleich mit dem früheren Echtlauf vor, nur die Summen (siehe Nicht geprüft).
-- Tests: vorher 486 passed + 10 subtests (`22f7764`, selbst gemessen), nachher 586 passed + 10 subtests (`pytest-vier-2911.txt`).
+- Tests: vorher 486 passed + 10 subtests (`5b21a22`, selbst gemessen), nachher 586 passed + 10 subtests (`pytest-vier-2911.txt`).
 
 ## Je Schwachstelle: Ursache, Fix, Test
 
