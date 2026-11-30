@@ -50,6 +50,25 @@ def preisangaben_belegt(text, lid, menge, einheit):
                   r'\b(?:streich\w*|gestrichen|anstrich\w*|paint\w*)\b')
     text = re.sub(r'\b(?:ca|bzw)\.', '', text)
     aussagen = re.split(r'(?<!\d)[.!?;](?!\d)', text)
+    # Ausgeschlossene, verneinte oder von anderen übernommene Tätigkeit ("grundieren, ohne sie zu
+    # streichen", "auf keinen Fall streichen", "streichen wir selbst", "das Streichen übernimmt mein
+    # Bruder", "without painting") ist kein Auftrag für diese Leistung. Steht so etwas in irgendeiner
+    # Aussage der Mail, ist der Umfang nicht eindeutig → Rückfrage statt Preis, auch wenn eine andere
+    # Aussage für sich genommen ein Beleg wäre. Jedes Muster ist an das Tätigkeitswort gebunden
+    # (Wortkette ohne Satzzeichen), damit "ohne Voranmeldung" oder "das Abdecken machen wir selbst"
+    # im selben Satz keinen normalen Auftrag verwerfen. `wort`: Folgewort ohne führende Ziffer; eine
+    # Mengenangabe trennt die Bindung.
+    wort = r'(?:\s+[^\W\d]\w*)'
+    ausgeschlossen = re.compile(
+        r'\b(?:ohne|without|statt|anstatt|anstelle|instead\s+of|außer|ausser|except)\b' + wort + r'{0,5}?\s+' + taetigkeit
+        + r"|\b(?:nicht|nichts|kein\w*|nie|niemals|never|not|don[’']?t|do\s+not)\s+(?:(?:fall|zu|mehr|to)\s+)?" + taetigkeit
+        + r'|' + taetigkeit + r'\s+(?:wir|ich)\b(?:\s+\w+){0,3}?\s+(?:selbst|selber)\b'
+        + r'|\b(?:selbst|selber|eigenleistung)\b' + wort + r'{0,3}?\s+' + taetigkeit
+        + r'|' + taetigkeit + r'(?:\s+\w+){0,5}?\s+(?:übernimmt|uebernimmt|übernehmen|uebernehmen|erledigt|erledigen)'
+          r'\s+(?!sie\b|ihr\b|bitte\b)\w'
+        + r'|' + taetigkeit + r'(?:\s+\w+){0,6}?\s+(?:ourselves|myself)\b')
+    if any(ausgeschlossen.search(aussage) for aussage in aussagen):
+        return False
     for aussage in aussagen:
         if (re.search(r'\b' + objekt + r'\b', aussage)
                 and re.search(taetigkeit, aussage)

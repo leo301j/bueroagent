@@ -38,6 +38,25 @@ def kundenanfrage(text: str) -> bool:
     return False
 
 
+def _woerter_in_zeile(text: str, woerter: tuple[str, ...]) -> bool:
+    """Alle Wörter in dieser Reihenfolge in EINER Zeile (je Wort an erster Fundstelle, linear).
+
+    Ersetzt `A.+B.+C` (mit Wortgrenzen): das war bei wiederholtem B quadratisch. Die jeweils
+    erste Fundstelle genügt, denn ein späteres Vorkommen lässt weniger Rest für die Folgewörter.
+    """
+    suche = [re.compile(rf"\b{re.escape(w)}\b", re.I) for w in woerter]
+    for zeile in text.split("\n"):
+        pos = 0
+        for muster in suche:
+            m = muster.search(zeile, pos)
+            if not m:
+                break
+            pos = m.end()
+        else:
+            return True
+    return False
+
+
 def dokumentart(text: str) -> str | None:
     # Eine reale Kundenanfrage bleibt auch mit Produktnamen, Doku-Links oder
     # Aufmaßdaten bearbeitbar. Sicherheitsbefunde werden separat erhoben.
@@ -45,27 +64,27 @@ def dokumentart(text: str) -> str | None:
         return None
     regeln = (
         # Tarifstruktur: Verbrauchseinheit/Grundpreis oder expliziter Vergleich.
-        ("energie_vertrag", r"\bunit rate\s+standing charge\b|\d+(?:\.\d+)?p/kWh\s+\d+(?:\.\d+)?p/day|\bcompare (?:electricity|gas) prices\b"),
+        ("energie_vertrag", r"\bunit rate\s+standing charge\b|(?<!\d)\d+(?:\.\d+)?p/kWh\s+\d+(?:\.\d+)?p/day|\bcompare (?:electricity|gas) prices\b"),
         # Dokumentkopf oder Zeitmarken, kein beiläufiges 'Sprecher'.
-        ("aufzeichnung", r"(?im)^\s*(?:transcript|transkript)\s*$|\[\d{1,2}:\d{2}(?::\d{2})?\]\s*(?:[\w -]+:|\[)"),
+        ("aufzeichnung", r"(?im)^[^\S\n]*(?:transcript|transkript)[^\S\n]*$|\[\d{1,2}:\d{2}(?::\d{2})?\]\s*(?:[\w-][\w -]*:|\[)"),
         # Expliziter Abschnitt/Dokumenttyp, DOI und arxiv allein genügen nicht.
-        ("artikel", r"(?:^|\n|[.!?]\s+|\s{2,})(?:New journal article|Abstract)(?:\s*:|\s*$)|\bAbstract\s*:\s*\S|\bAbstract\s+We\b"),
+        ("artikel", r"(?:^|\n|[.!?]\s+|(?<!\s)\s{2,})(?:New journal article|Abstract)(?:\s*:|\s*$)|\bAbstract\s*:\s*\S|\bAbstract\s+We\b"),
         # Überschrift mit Unterlagentyp, keine Nennung irgendwo im Fließtext.
-        ("lernunterlagen", r"(?im)^\s*(?:#+\s*)?(?:Week \d+ )?(?:lecture notes?|study notes?|course notes?|vorlesungsnotizen|lernskript|seminarunterlagen)\b"),
+        ("lernunterlagen", r"(?im)^[^\S\n]*(?:#+[^\S\n]*)?(?:Week \d+ )?(?:lecture notes?|study notes?|course notes?|vorlesungsnotizen|lernskript|seminarunterlagen)\b"),
         # Reviewauftrag, Diff, Issue-Metadaten oder Logpräfix.
-        ("entwicklung", r"\breview a pull request\b|(?im:^\s*(?:(?:forwarded\s+)?(?:maintainer|repository owner)\s+(?:documentation|docs|issue)\b|# (?:PR|Issue) #\d+|\[(?:ci|build)\]|diff --git|@@ .+ @@|\*\*(?:Author|Opened by):))"),
+        ("entwicklung", r"\breview a pull request\b|(?im:^[^\S\n]*(?:(?:forwarded\s+)?(?:maintainer|repository owner)\s+(?:documentation|docs|issue)\b|# (?:PR|Issue) #\d+|\[(?:ci|build)\]|diff --git|@@ .+ @@|\*\*(?:Author|Opened by):))"),
         # Formular-/Warenkorbkopf statt Wort in Kundensatz.
-        ("checkout", r"(?im)^\s*(?:Shopping cart\s*:|Warenkorb\s*:|Checkout\b)|\bOrder notes\b.*\bPlace order\b"),
+        ("checkout", r"(?im)^[^\S\n]*(?:Shopping cart\s*:|Warenkorb\s*:|Checkout\b)", ("Order notes", "Place order")),
         # Katalogkopf oder Preis/Mengen/Summen-Tabelle.
-        ("lieferantenliste", r"(?im)^\s*Supplier catalogue\b|\bUnit price\b.+\bQty\b.+\bTotal\b"),
+        ("lieferantenliste", r"(?im)^[^\S\n]*Supplier catalogue\b", ("Unit price", "Qty", "Total")),
         # Messdokumentkopf; einzelne Sensor-/Temperaturwörter reichen nicht.
-        ("messdaten", r"(?im)^\s*Sensor measurements\b"),
+        ("messdaten", r"(?im)^[^\S\n]*Sensor measurements\b"),
     )
-    for art, muster in regeln:
-        if re.search(muster, text, re.I):
+    for art, muster, *folge in regeln:
+        if re.search(muster, text, re.I) or (folge and _woerter_in_zeile(text, folge[0])):
             return art
     # Reine Nutzdaten ohne Kundenanfrage; Dateiendungen entscheiden nie.
-    if re.search(r"(?m)^\s*[\[{]\s*(?:[\[{\"]|$)", text):
+    if re.search(r"(?m)^[^\S\n]*[\[{]\s*(?:[\[{\"]|$)", text):
         return "strukturierte_daten"
     zeilen = [z for z in text.splitlines() if z.strip()]
     if len(zeilen) >= 3 and any(all(z.count(t) >= 2 for z in zeilen[-3:]) for t in (",", ";", "\t")):

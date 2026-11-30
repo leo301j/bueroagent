@@ -42,6 +42,9 @@ class Supervisor:
         self.freigaben = freigaben
         self.sperre = threading.Lock()  # gemeinsam für Latch und Veröffentlichen
         self._latch = False
+        # Vorgemerkter Stopp (z. B. aus einem Signalhandler): nur eine Zuweisung, keine Sperre, kein I/O.
+        # Der eigentliche Abbruch (Latch, STOPPED, Prozessende) läuft außerhalb des Handlers im Kill Switch.
+        self.stopp_angefordert: str | None = None
         self._idempotenz: set[str] = set()  # nur im Speicher: über Neustarts hinweg nicht (WP2, SAFETY.md)
         self._gepruefte_bytes: bytes = b""
         self.latch_seq: int | None = None
@@ -53,7 +56,14 @@ class Supervisor:
 
     @property
     def gestoppt(self) -> bool:
-        return self._latch or self.stopped_datei.exists()
+        return self._latch or self.stopp_angefordert is not None or self.stopped_datei.exists()
+
+    def stopp_anfordern(self, grund: str) -> None:
+        """Signal-sicher: merkt den Stopp nur vor. Nimmt bewusst KEINE Sperre – ein Signal kann den
+        Hauptthread innerhalb der Veröffentlichungssperre unterbrechen (Deadlock, Astra-Review 30.11.).
+        Ab hier beginnt kein neuer Schritt und keine neue Veröffentlichung; den Latch setzt der Kill Switch."""
+        if self.stopp_angefordert is None:
+            self.stopp_angefordert = grund
 
     def latch_setzen(self, grund: str) -> bool:
         """Setzt den Latch unter der Veröffentlichungssperre. True, wenn er neu gesetzt wurde."""
@@ -114,6 +124,8 @@ class Supervisor:
     def _vorbedingungen(self, a: Aktion, gepruefter_hash: str, entwurf: Path, idem: str, jetzt) -> str | None:
         if self._latch or self.stopped_datei.exists():
             return "latch_gesetzt"
+        if self.stopp_angefordert is not None:
+            return "stopp_angefordert"
         if idem in self._idempotenz:
             return "doppelt_idempotenz"
         if not self.mandat.gueltig(jetzt):

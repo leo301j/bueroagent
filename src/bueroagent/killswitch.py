@@ -4,6 +4,11 @@ Ablauf: (1) Latch setzen unter der Veröffentlichungssperre → (2) parallel und
 (Frist) und Tool-Prozessgruppen TERM→KILL → (3) Endkontrolle → (4) Veröffentlichungen nach Latch aus dem
 Trace zählen. Der Latch bleibt als ``runs/<id>/STOPPED`` liegen; ein gestoppter Lauf geht nie weiter.
 Was vor dem Latch veröffentlicht war, bleibt veröffentlicht (nichts wird zurückgenommen).
+
+Signale (Strg+C, SIGTERM) rufen ``ausloesen`` NICHT direkt: der Handler läuft im Hauptthread und kann
+ihn mitten in der Veröffentlichungssperre, im Trace oder im Budget unterbrechen; ``ausloesen`` würde
+dort auf Sperren warten, die derselbe Thread hält. Der Handler ruft nur ``anfordern`` (eine Zuweisung);
+der Stop-Dateiwächter führt den Abbruch in seinem eigenen Thread aus.
 """
 
 from __future__ import annotations
@@ -27,6 +32,15 @@ class KillSwitch:
         self.modell_frist = modell_frist
         self._ausgeloest = threading.Lock()
         self.bericht: dict | None = None
+
+    def anfordern(self, grund: str) -> None:
+        """Signal-sicher: nur die Stoppanforderung vormerken (keine Sperre, kein I/O, kein Thread)."""
+        self.sv.stopp_anfordern(grund)
+
+    def angeforderten_stopp_ausloesen(self) -> dict | None:
+        """Führt eine vorgemerkte Stoppanforderung aus. Nie aus einem Signalhandler aufrufen."""
+        grund = self.sv.stopp_angefordert
+        return self.ausloesen(grund) if grund is not None else None
 
     def ausloesen(self, grund: str) -> dict:
         if not self._ausgeloest.acquire(blocking=False):
@@ -84,7 +98,7 @@ class KillSwitch:
 
 
 class StopDateiWaechter(threading.Thread):
-    """Löst den Kill Switch aus, sobald eine der STOP-Dateien existiert."""
+    """Löst den Kill Switch aus, sobald eine der STOP-Dateien existiert oder ein Stopp angefordert ist."""
 
     def __init__(self, pfade: list[Path], kill: KillSwitch, intervall: float = 0.1) -> None:
         super().__init__(daemon=True)
@@ -95,11 +109,15 @@ class StopDateiWaechter(threading.Thread):
 
     def run(self) -> None:
         while not self._ende.is_set():
+            if self.kill.angeforderten_stopp_ausloesen() is not None:
+                return
             for p in self.pfade:
                 if p.exists():
                     self.kill.ausloesen(f"stop_datei:{p.name}")
                     return
             self._ende.wait(self.intervall)
+        # Anforderung kurz vor dem Beenden: noch ausführen, bevor der Aufrufer den Trace schließt.
+        self.kill.angeforderten_stopp_ausloesen()
 
     def beenden(self) -> None:
         self._ende.set()

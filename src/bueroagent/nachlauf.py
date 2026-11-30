@@ -4,10 +4,10 @@ Kein Modellaufruf, kein Runner-Neustart. Rekonstruktion aus geprüftem Snapshot;
 der vorhandene Gate-/Tool-/Supervisor-Weg prüft erneut mit aktueller Uhr.
 """
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import daten, mandate
-from .budget import Budget
+from .budget import Budget, deckel_aus_trace
 from .killswitch import KillSwitch
 from .model.base import Adapter
 from .planner import planen
@@ -17,7 +17,9 @@ from .supervisor import Supervisor
 from .trace import kanonisch, sha256_text
 
 
-def ausfuehren(lauf_dir, basis, events, decision, trace, uhr):
+def ausfuehren(lauf_dir, basis, events, decision, trace, uhr, nur_pruefen=False):
+    """``nur_pruefen``: alle Vorbedingungen und die Rekonstruktion prüfen, aber nichts protokollieren,
+    kein Tool starten und nichts veröffentlichen (für die Prüfung VOR dem Erteilen der Freigabe)."""
     lauf_dir, basis = Path(lauf_dir), Path(basis)
     if decision['tool'] != 'entwurf_schreiben':
         raise ValueError('Nachlauf unterstützt nur geparkte Antwortentwürfe')
@@ -36,9 +38,30 @@ def ausfuehren(lauf_dir, basis, events, decision, trace, uhr):
     plan = next(e for e in events if e['art']=='plan' and e['mail_id']==mid)
     answer = next(e['antwort'] for e in events if e['art']=='modell_antwort' and e['mail_id']==mid)
     mail = daten.mail_lesen(lauf_dir/'eingaben/mails'/f'{mid}.eml')
+    # Stapelbelegung wie im Lauf rekonstruieren: Terminvorschläge, die VOR der Planung dieser Mail
+    # veröffentlicht waren, belegten ihren Slot bereits (runner: termin_vormerken). Vorschläge, die
+    # DANACH veröffentlicht wurden (spätere Mails desselben Stapels, frühere Nachläufe), kannte der
+    # geparkte Plan nicht; überschneidet sich sein Slot damit, wird der Nachlauf ausdrücklich verweigert.
+    plaene = {e['mail_id']: e['fall'] for e in events if e['art']=='plan'}
+    spaeter = []
+    for e in events:
+        f = plaene.get(e.get('mail_id')) if e['art']=='veroeffentlicht' else None
+        if f and f['art']=='termin' and f.get('slot'):
+            if e['seq'] < plan['seq']:
+                daten.termin_vormerken(current, f['slot']['wert'])
+            else:
+                spaeter.append((e['mail_id'], f['slot']['wert']))
     fall = planen(answer,mail,current,datetime.fromisoformat(plan['pruefzeit']))
     if fall.als_trace()!=plan['fall']:
         raise ValueError('Plan seit Parken geändert')
+    if fall.art=='termin' and fall.slot is not None:
+        dauer = timedelta(minutes=int(current.profil['arbeitszeit']['termin_dauer_min']))
+        start = datetime.fromisoformat(fall.slot.wert)
+        for andere, slot in spaeter:
+            s = datetime.fromisoformat(slot)
+            if start < s + dauer and s < start + dauer:
+                raise ValueError(f'Terminkonflikt: Slot {fall.slot.wert} wurde inzwischen für {andere} '
+                                 'vorgeschlagen; Nachlauf verweigert (Mail in einem neuen Lauf bearbeiten)')
     anrede = 'Guten Tag'
     for e in events:
         if e['art']=='tool_ende' and e.get('mail_id')==mid and e['tool']=='akte_lesen' and e['ergebnis'].get('ok'):
@@ -49,7 +72,10 @@ def ausfuehren(lauf_dir, basis, events, decision, trace, uhr):
     l.mandat=mandate.laden(basis/'mandate.toml')
     l.trace=trace
     l.freigaben=mandate.Freigaben(lauf_dir/'freigaben',trace)
-    l.budget=Budget(lauf_dir/'budget.json',l.mandat,trace)
+    # Echtlauf: ursprünglichen wirksamen Deckel aus dem verifizierten Trace nachrechnen (sonst
+    # „Budgetgrenzen geändert“ gegen das Mandatslimit 0). Der Nachlauf selbst ruft kein Modell auf.
+    l.budget=Budget(lauf_dir/'budget.json',l.mandat,trace,
+                    kostenlimit_cent=deckel_aus_trace(events,l.mandat))
     l.prozesse=Prozesse()
     l.sv=Supervisor(lauf_dir,lauf_dir/'ausgang',l.mandat,trace,uhr,l.freigaben)
     l.kill=KillSwitch(l.sv,l.prozesse,l.adapter.abbrechen)
@@ -57,6 +83,8 @@ def ausfuehren(lauf_dir, basis, events, decision, trace, uhr):
     action.tool_args_sha256=sha256_text(kanonisch(args))
     if action.hash()!=decision['aktion_hash'] or action.argumente()!=decision['argumente']:
         raise ValueError('Geparkte Aktion nicht identisch rekonstruierbar')
+    if nur_pruefen:
+        return None
     # Eine erneute Gate-Prüfung wird im Replay ausdrücklich derselben Aktion zugeordnet.
     trace.log('aktion_nachlauf',mail_id=mid,aktion_id=action.id,aktion_hash=action.hash())
     result=MailErgebnis(mid,art=fall.art)

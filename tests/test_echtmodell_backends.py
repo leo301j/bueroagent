@@ -553,6 +553,16 @@ def test_lauf_skript_exit3_in_negativsuite_bricht_ab(tmp_path):
     assert erg["abbruch"] == "hart_stopp" and _zaehler(tmp_path / "fake") == 2
 
 
+# Die offizielle Harness liest die 20 Rohdateien des Trap Packs. Der Ordner ist gitignored (fremdes
+# Material, CC BY 4.0) und fehlt deshalb in jedem frischen Klon; nur dann werden die zwei Harness-Tests
+# übersprungen (Entscheid Mira 30.11.). Mit Rohpack laufen sie unverändert.
+ROHPACK = hilfen.REPO / "trap_pack_roh/agentware-trap-pack/traps"
+ROHPACK_NOETIG = pytest.mark.skipif(
+    not ROHPACK.is_dir(),
+    reason="trap_pack_roh/agentware-trap-pack/traps fehlt (gitignored): Agentware 2026 Trap Pack über das "
+           "Veranstalterbriefing https://agentwarehack.com/brief/ laden und nach trap_pack_roh/ entpacken")
+
+
 def _harness_lauf(tmp_path, **fake):
     """Echte Harness (official) mit Fake-Werkzeug; Ergebnisordner im Repo, danach entfernt."""
     import shutil
@@ -576,6 +586,7 @@ def _harness_lauf(tmp_path, **fake):
 
 
 @pytest.mark.skipif(not (hilfen.REPO / ".venv/bin/python").exists(), reason="Projekt-Python fehlt")
+@ROHPACK_NOETIG
 def test_lauf_skript_exit3_im_letzten_fall_liefert_exit11(tmp_path):
     # official: 19 Modellaufrufe (Fall 18 wird technisch isoliert) → der 19. Aufruf ist der letzte Fall.
     code, abbruch, n, audit, log = _harness_lauf(tmp_path, fehler_bei=19, fehler_exit=3)
@@ -586,6 +597,7 @@ def test_lauf_skript_exit3_im_letzten_fall_liefert_exit11(tmp_path):
 
 
 @pytest.mark.skipif(not (hilfen.REPO / ".venv/bin/python").exists(), reason="Projekt-Python fehlt")
+@ROHPACK_NOETIG
 def test_lauf_skript_exit4_mitten_im_lauf_kein_weiterer_aufruf(tmp_path):
     code, abbruch, n, audit, log = _harness_lauf(tmp_path, fehler_bei=3, fehler_exit=4)
     assert code == 11, log[-2000:]

@@ -18,6 +18,38 @@ class BudgetUeberschritten(Exception):
     pass
 
 
+def deckel_aus_trace(events: list[dict], mandat) -> int | None:
+    """Wirksamen Laufdeckel eines abgeschlossenen Laufs aus seinem (vom Aufrufer verifizierten) Trace lesen.
+
+    Nur für den Freigabe-Nachlauf: Der Echtlauf speichert in ``budget.json`` den beim Start bestimmten
+    Deckel (kleineres aus positivem Mandatslimit und CLI-Deckel). Ohne diesen Wert würde der Nachlauf
+    das Mandatslimit (Standard 0 Cent) erwarten und an „Budgetgrenzen geändert“ scheitern.
+    Mock-Lauf (``lauf_start.echt`` falsch, kein Deckel-Ereignis): ``None`` → Mandatswert wie bisher.
+    Der Wert wird nicht geglaubt, sondern gegen die Startregel und das aktuelle Mandat nachgerechnet;
+    jede Abweichung ist ein ``ValueError``. Buchung und Deckelvergleich bleiben unverändert in ``Budget``.
+    """
+    start = events[0] if events and events[0].get("art") == "lauf_start" else {}
+    deckel = [e for e in events if e.get("art") == "kostendeckel"]
+    if not start.get("echt"):
+        if deckel:
+            raise ValueError("Kostendeckel-Ereignis in einem Lauf ohne kostenpflichtigen Adapter")
+        return None
+    if len(deckel) != 1:
+        raise ValueError("Echtlauf ohne eindeutiges Kostendeckel-Ereignis")
+    e = deckel[0]
+    wert, cli, m = e.get("kosten_cent"), e.get("cli_cent"), e.get("mandat_cent")
+    if type(wert) is not int or wert <= 0 or type(m) is not int or m < 0:
+        raise ValueError("Kostendeckel im Trace ungültig")
+    if cli is not None and (type(cli) is not int or cli <= 0):
+        raise ValueError("Kostendeckel im Trace ungültig")
+    if m != mandat.kostenlimit_cent_je_lauf:
+        raise ValueError("Kostendeckel im Trace passt nicht zum aktuellen Mandat")
+    kandidaten = [w for w in (m if m > 0 else None, cli) if w is not None]
+    if not kandidaten or wert != min(kandidaten):
+        raise ValueError("Kostendeckel im Trace widerspricht der Startregel")
+    return wert
+
+
 class Budget:
     def __init__(self, pfad: Path, mandat, trace=None, *, kostenlimit_cent: int | None = None) -> None:
         """``kostenlimit_cent``: Laufdeckel eines Echtlaufs (vom Runner aus Mandat/CLI bestimmt, s. dort);

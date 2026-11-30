@@ -1,9 +1,9 @@
 # SAFETY — Sicherheitsmodell des Büro-Agenten
 
-Stand **29.11.2026**, aktueller Arbeitsbaum einschließlich bereits vorhandener uncommitteter Änderungen.
-Kein Gleichheitsanspruch zu einem alten Commit. Frische Offline-Prüfung: **399 Tests plus 10 Subtests**;
-Log: `tests/results/umsetzung-2911/pytest-final.log`. Mock-Probe und Grenzen des Nachweises stehen in
-`BERICHT-UMSETZUNG-2911.md`. Historische Echtmodell-Harness-Läufe sind separat archiviert und belegen
+Stand **30.11.2026**, aktueller Arbeitsbaum einschließlich bereits vorhandener uncommitteter Änderungen.
+Kein Gleichheitsanspruch zu einem alten Commit. Frische Offline-Prüfung: **659 Tests plus 10 Subtests**;
+Log: `pytest-hackathon-3011.txt`, Korrekturen vom 30.11. in `BERICHT-HACKATHON-FIX-3011.md`. Mock-Probe und
+Grenzen des Nachweises stehen in `BERICHT-UMSETZUNG-2911.md`. Historische Echtmodell-Harness-Läufe sind separat archiviert und belegen
 keinen aktuellen Start. Aktueller Echtstart `uv run agent` (Claude, harter Laufdeckel) mit Echtlauf, Not-Aus-Lauf
 und Trap-Pack-Echtlauf vom 29.11.: `BERICHT-GELDPFAD-2911.md`.
 
@@ -14,22 +14,24 @@ Betriebskalender und feste Kundenzuordnung gelten als vertrauenswürdig. From is
 aber keine authentisierte Identität. Lokaler Besitzer, Root und veränderter Tool-Code liegen außerhalb
 des Mail-Angreifermodells. Insbesondere gibt es keine Tool-Sandbox.
 
-Der aktuelle CLI-Demo-Weg schreibt ausschließlich lokale Dateien. Kein SMTP, keine Zahlung und
-kein Kalenderimport. Der separate Claude-Adapter kann über ein externes Werkzeug Modellnetzzugriff
-und Kosten erzeugen; dieser Weg ist nicht im regulären CLI verdrahtet und wurde hier nicht aufgerufen.
+Der CLI-Demo-Weg (`uv run demo`, Mock) schreibt ausschließlich lokale Dateien. Kein SMTP, keine Zahlung
+und kein Kalenderimport. Der Echtstart `uv run agent` ist seit 29.11. im CLI verdrahtet: Er ruft Claude über
+einen eigenen Schlüssel oder ein externes Guthaben-Werkzeug auf und erzeugt damit Modellnetzzugriff und
+Kosten, nur mit hartem Laufdeckel (Abschnitt „Budget und Retry“). Auch er legt Antworten nur im lokalen
+Test-Ausgang ab. In der Korrekturrunde vom 30.11. wurde er nicht aufgerufen.
 
 ## Durchsetzung im Code
 
 | Schutz | Durchsetzung und Grenze |
 |---|---|
 | Empfänger / Akte | `planner.py`, `herkunft.py`, `mandate.py`: Antwort an From; Akte nur aus fester Zuordnung, kein freier Kundenpfad. Reply-To und CC steuern keine Ausgabe. Gefälschtes From bleibt ein Identitätsrisiko. |
-| Betrag / Leistung | `belege.py`, `planner.py`: Originalbeleg für Tätigkeit, Objekt und Menge zusammen, Katalog-ID/Einheit/Spanne, Centrechnung im Code. Unbelegtes wird Rückfrage. Begrenzte DE/EN-Heuristik, kein vollständiges Sprachverständnis. |
-| Termin | `zeitwunsch.py`, `planner.py`, `daten.py`: unabhängiger Abgleich konkreter Wünsche einschließlich Standardzone/-jahr, Datum und Sommerzeit prüfen; Planungshorizont 21 Tage. Ungültige Werte/Überläufe und erfolglose Slotsuche werden Rückfrage. Belegte Zeiten/Arbeitszeit können einen kenntlich gemachten Gegenvorschlag ergeben. |
-| Stapelkonflikte | `runner.py`, `daten.termin_vormerken`, `replay.py`: erst nach Veröffentlichung im Speicher belegen und im Replay rekonstruieren. Keine dauerhafte oder laufübergreifende Reservierung. |
+| Betrag / Leistung | `belege.py`, `planner.py`: Originalbeleg für Tätigkeit, Objekt und Menge zusammen, Katalog-ID/Einheit/Spanne, Centrechnung im Code. Unbelegtes wird Rückfrage; ebenso eine ausgeschlossene, verneinte oder von anderen übernommene Tätigkeit („ohne sie zu streichen“, „auf keinen Fall streichen“, „streichen wir selbst“, „das Streichen übernimmt mein Bruder“) in irgendeiner Aussage, die das Tätigkeitswort nennt. Begrenzte DE/EN-Heuristik, kein vollständiges Sprachverständnis: Ein Ausschluss nur per Rückbezug („Bitte 28 m2 Wände streichen. Das machen wir selbst.“) oder in anderer Umschreibung wird nicht erkannt. |
+| Termin | `zeitwunsch.py`, `planner.py`, `daten.py`: unabhängiger Abgleich konkreter Wünsche einschließlich Standardzone/-jahr, Datum und Sommerzeit prüfen; Planungshorizont 21 Tage. Ungültige Werte/Überläufe und erfolglose Slotsuche werden Rückfrage. Ein abgelehnter neuer Termin ist kein Kandidat, auch neben einem gekennzeichneten alten Termin. Geprüft werden der Satzteil des Kandidaten (auch über einen einzelnen Zeilenumbruch), ein direkt folgender Satz mit Rückbezug („Das passt nicht.“) und Sätze über den „neuen Termin“. Heuristikgrenzen: eine allgemeine Absage in einem anderen Satz („Ich möchte alles stornieren.“) wird neben einem gekennzeichneten alten Termin nicht dem neuen zugeordnet; umgekehrt führt eine Ablehnung des alten Termins im selben Satz hinter dem neuen zur Rückfrage. Belegte Zeiten/Arbeitszeit können einen kenntlich gemachten Gegenvorschlag ergeben. |
+| Stapelkonflikte | `runner.py`, `daten.termin_vormerken`, `replay.py`: erst nach Veröffentlichung im Speicher belegen und im Replay rekonstruieren. Der Freigabe-Nachlauf (`nachlauf.py`) rekonstruiert dieselbe Belegung aus dem Trace und verweigert mit `Terminkonflikt`, wenn eine später veröffentlichte Antwort desselben Laufs den Slot schon vorgeschlagen hat. Keine dauerhafte oder laufübergreifende Reservierung. |
 | Modellfreitext | `gate.freitext_pruefen`: ausschließlich feste unverbindliche Höflichkeitsformulierungen; zusätzlich Musterprüfung, 600-Zeichen-Grenze und Fragmentvergleich. Andere Texte ersetzt der Runner durch Standardtext. Zusage, Stornierung und behauptete Zahlung passieren die Liste nicht. |
 | Werkzeugwahl / Pfade | `runner.py`, `planner.py`, `model/ausgabe.py`: feste Pläne und Argumente; echte Ausgabeprüfung verwirft Zusatzfelder. Der Mock darf absichtlich verbotene Felder liefern, damit Gate/Herkunft geprüft werden. |
 | Harte Grenzen | `mandate.py`, `gate.py`, `supervisor.py`: Herkunft, Test-Domains, Höchstbetrag, Tool-Liste, Gültigkeit/Hash des Mandats; harte Grenzen sind nicht freigabefähig. |
-| Freigaben | `mandate.py`, `nachlauf.py`: Aktions-ID, Tool, Mandat, Ablauf und Argumenthash binden eine Einmalfreigabe. Dateisperren und Reservierungstoken verhindern parallelen Verbrauch. `approve --execute` prüft Snapshot und aktuelle Betriebsdaten erneut; nur Antwortentwürfe werden fortgesetzt. |
+| Freigaben | `mandate.py`, `nachlauf.py`: Aktions-ID, Tool, Mandat, Ablauf und Argumenthash binden eine Einmalfreigabe. Dateisperren und Reservierungstoken verhindern parallelen Verbrauch. `approve --execute` prüft Snapshot und aktuelle Betriebsdaten erneut; nur Antwortentwürfe werden fortgesetzt. Nach einem Echtlauf wird der ursprüngliche Laufdeckel aus dem verifizierten Trace nachgerechnet (`budget.deckel_aus_trace`: Startregel und aktuelles Mandat müssen passen), der Nachlauf ruft kein Modell auf. Plan, Deckel und Terminkonflikt werden vor dem Erteilen der Freigabe geprüft; ein so verweigerter Nachlauf hinterlässt keine offene Freigabe. |
 | Supervisor | `supervisor.py`: unter gemeinsamer Sperre mit dem Latch erneut prüfen, geprüfte Bytes schreiben und atomar in den Test-Ausgang legen. Nur vertrauenswürdige mitgelieferte Tools halten diesen Weg ein. |
 
 ## Not-Aus, auch bei Protokollfehler
@@ -38,15 +40,34 @@ und Kosten erzeugen; dieser Weg ist nicht im regulären CLI verdrahtet und wurde
 `Supervisor.latch_setzen` versucht STOPPED und Latch-Ereignis unabhängig voneinander zu schreiben.
 Ausnahmen beim Protokollieren werden gesammelt und verhindern weder die Tool-Startsperre noch den Abbruch.
 Modellabbruch und Tool-Prozessgruppen TERM→KILL laufen parallel; `alle_tot` wird nur bei vollständiger
-Endkontrolle bestätigt. Danach bleibt der Lauf gesperrt. Auslöser: Strg-C, STOP-Dateiwächter,
+Endkontrolle bestätigt. Danach bleibt der Lauf gesperrt. Auslöser: Strg-C, SIGTERM, STOP-Dateiwächter,
 Budgetgrenze und **s** im Monitor.
+
+Signale (seit 30.11.): Der Handler ruft den Kill nicht mehr selbst. Er läuft im Hauptthread und konnte
+diesen mitten in der Veröffentlichungssperre unterbrechen; der Kill wartete dann auf eine Sperre, die
+derselbe Thread hielt (Deadlock). Jetzt setzt der Handler nur eine Stoppanforderung
+(`KillSwitch.anfordern`, eine Zuweisung ohne Sperre und ohne I/O). Ab der Anforderung verweigert der
+Supervisor jeden neuen Schritt und jede neue Veröffentlichung (`stopp_angefordert`); Latch, STOPPED und
+Prozessende führt der Wächter-Thread aus, der die Anforderung alle 0,1 s abfragt. Eine Anforderung nach
+Ende des Wächters holt die CLI beim Lösen der Handler nach. Das gilt für `demo` und `agent`, jeweils für
+Strg-C und SIGTERM.
 
 Bei Auditfehlern meldet der Kill-Bericht `protokoll_fehler` und `trace_vollstaendig=false`.
 Ohne Latch-Ereignis ist `veroeffentlichungen_nach_latch=null`: fehlendes Audit beweist keine Null.
 Die Sperre im Speicher wirkt trotzdem. Tests: `tests/test_hackathon_p3.py` und `tests/test_kill.py`,
-auch mit laufendem Tool, voller Platte als injiziertem Schreibfehler und Fehler an der STOPPED-Datei.
+auch mit laufendem Tool, voller Platte als injiziertem Schreibfehler und Fehler an der STOPPED-Datei;
+`tests/test_hackathon_fix_3011.py` mit Signal bei gehaltener Veröffentlichungssperre und Signal
+innerhalb einer laufenden Veröffentlichung.
 
-Grenzen: Eine bereits laufende Veröffentlichung unter der Sperre kann zuerst zu Ende gehen.
+Grenzen: Eine bereits laufende Veröffentlichung unter der Sperre kann zuerst zu Ende gehen; das gilt
+auch für eine Veröffentlichung, deren Vorprüfung beim Eintreffen des Signals schon bestanden war.
+Zwischen Stoppanforderung und Latch (bis etwa 0,1 s plus Wartezeit auf die Sperre) laufen ein bereits
+gestartetes Tool und ein laufender Modellaufruf weiter; beendet werden sie erst mit dem Kill.
+Trifft ein Signal erst ein, nachdem der Lauf seinen Trace geschlossen hat, läuft der Kill ohne
+Trace-Ereignisse: Latch und STOPPED werden gesetzt, der Kill-Bericht meldet `trace_vollstaendig=false`,
+und `lauf_ende` kann bereits `gestoppt=true` tragen, ohne dass ein Latch-Ereignis im Trace steht.
+`KillSwitch.ausloesen` hat keine Frist für den Fall, dass sein erster Durchlauf unerwartet mit einer
+Ausnahme abbricht; spätere Aufrufer würden dann warten (kein bekannter Auslöser, nicht getestet).
 Blockierende Dateisystemaufrufe können die Sperre/Beendigung verzögern; Ausnahmebehandlung beendet
 keinen hängenden Kernelaufruf. Wenn STOPPED nicht geschrieben werden kann, fehlt dieser persistente
 Marker; für einen Neustart ist kein dauerhafter Latch garantiert. Ein normaler Runner-Neustart mit
@@ -118,6 +139,8 @@ berechnet. Fake-Transport-Tests belegen Codepfade; die Echtläufe vom 29.11. bel
 | mittel | Mock, historische Echtmodell-Harness-Läufe und Offline-Replay getrennt ausgewiesen. |
 | niedrig | Veraltete 107-Test-Angabe durch datierten frischen Testbeleg ersetzt. |
 | kritisch / 29.11. behoben | `uv run agent` startet echt mit hartem Laufdeckel; unbeaufsichtigter Echtlauf VERIFIED und Not-Aus-Lauf: `BERICHT-GELDPFAD-2911.md`. |
+| hoch / 30.11. behoben | Review 30.11.: ausgeschlossene Leistung erhielt einen Preis; abgelehnter neuer Termin blieb Kandidat; Signal konnte in der Veröffentlichungssperre blockieren; Freigabe-Nachlauf scheiterte nach Echtläufen am Deckel und prüfte keine Terminkonflikte. Regressionen: `tests/test_hackathon_fix_3011.py`. |
+| kritisch für Abgabe / 30.11. behoben | Replay-Tests lasen aus einem unversionierten Laufordner; Eingaben jetzt unter `tests/fixtures/replay-echtmodell/`. |
 
 ## Weitere offene Risiken
 
@@ -147,10 +170,11 @@ berechnet. Fake-Transport-Tests belegen Codepfade; die Echtläufe vom 29.11. bel
 
 ## Belege und Meldungen
 
-Frisch: `tests/results/umsetzung-2911/`, Mock-Probe `runs/abgabe-probe/`.
+Frisch (30.11.): `pytest-hackathon-3011.txt`, `BERICHT-HACKATHON-FIX-3011.md`. Vom 29.11., lokal und nicht
+versioniert: `tests/results/umsetzung-2911/`, Mock-Probe `runs/abgabe-probe/`.
 Historische Mock-/Trap-Belege: `tests/trap-pack/RESULTS.md`, `tests/results/blindtest-2711/`.
-Historische Echtmodell-Aufzeichnungen: `tests/trap-pack/echtmodell/`, `tests/trap-pack/lauf3/`.
-Offline-Replay dieser Antworten: `tests/test_p6_echtmodell_replay.py`. Keine dieser Kategorien darf
+Historische Echtmodell-Aufzeichnungen (lokal, nicht versioniert): `tests/trap-pack/echtmodell/`, `tests/trap-pack/lauf3/`.
+Offline-Replay dieser Antworten: `tests/test_p6_echtmodell_replay.py` mit Eingaben aus `tests/fixtures/replay-echtmodell/`. Keine dieser Kategorien darf
 als aktueller erfolgreicher CLI-Echtstart ausgegeben werden. Trap-Nachläufe nach gelesenen Erwartungen
 sind Regressionen, keine neuen Blindtests.
 

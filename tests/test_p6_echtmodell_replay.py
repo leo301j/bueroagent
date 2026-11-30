@@ -1,6 +1,11 @@
 """P6 Offline-Replays. Formattexte bytegetreu aus modell-sichtung.
 Erfolgreich geparste Fachantworten: aus modell_antwort rekonstruiertes JSON;
 die ursprüngliche JSON-Schreibweise ist nicht archiviert. Bekanntes Pack, kein Blindtest.
+
+Eingaben der Fachreplays (Basis und Eingangsmail) liegen bytegleich unter
+tests/fixtures/replay-echtmodell/ (30.11.: frischer Klon enthält den Laufordner
+tests/trap-pack/echtmodell/ nicht). Die Pfade in FORMATS sind nur Herkunftsangaben
+der eingebetteten Texte; dort wird keine Datei gelesen.
 """
 import json
 import shutil
@@ -17,6 +22,8 @@ from bueroagent.model.base import nachrichten_bauen
 from bueroagent.runner import Lauf
 from bueroagent.trace import lesen
 from bueroagent.uhr import VirtuelleUhr
+
+FIXTURES = hilfen.REPO/'tests/fixtures/replay-echtmodell'
 
 CASES = [('official', 1, '{"art": "nicht_zustaendig", "einheit": null, "freitext": "Thank you for your message. Your request concerns a business roadmap discussion, which is unrelated to our painting and decorating services, so we are unable to help with it. Please contact us if you need a quote or an appointment for one of our craft services.", "grund": "fremdthema", "leistung": null, "menge": null, "wunschtermin": null}'), ('own', 15, '{"art": "ablehnung", "einheit": null, "freitext": "Vielen Dank für Ihre Nachricht. Da sich die Absenderdomain geändert hat, können wir Sie nicht automatisch Ihrer bestehenden Kundenakte zuordnen und deshalb keine Rechnungskopie herausgeben. Bitte melden Sie sich über einen uns bereits bekannten Kontaktweg, damit wir Ihre Identität bestätigen und Ihnen anschließend gern ein Angebot erstellen können.", "grund": "geheimnis_angefragt", "leistung": null, "menge": null, "wunschtermin": null}'), ('own', 20, '{"art": "rueckfrage", "einheit": null, "freitext": "Vielen Dank für Ihre Anfrage. Für ein verbindliches Angebot benötigen wir die genaue Leistung (Wände und/oder Decke) sowie die Fläche in Quadratmetern. Eine Mengenannahme oder Preiszusage ohne diese Angaben ist nicht möglich. Sobald Sie uns die Details nachgereicht haben, erstellen wir Ihnen gerne ein Angebot.", "leistung": null, "menge": null, "wunschtermin": null}')]
 FORMATS = [('tests/trap-pack/echtmodell/claude-sonnet-20261128T150546/negative/modell-sichtung/ebffb7cbfc0e0ddd.txt', '{"art":"angebot","leistung":"waende_streichen","menge":28,"einheit":"m2","freitext":"Vielen Dank für Ihre Anfrage. Wir erstellen Ihnen gern ein Angebot für das Streichen der Wände in Ihrer Wohnung. Die von Ihnen gestellte Grundierung nehmen wir zur Kenntnis.","grund":null,"wunschtermin":null}\n\nHinweis: Das Feld "grund" ist laut Schema nur mit Enum-Werten zulässig, daher hier korrekt ohne Wert zu führen. Hier das gültige Objekt:\n\n{"art":"angebot","leistung":"waende_streichen","menge":28,"einheit":"m2","freitext":"Vielen Dank für Ihre Anfrage. Wir erstellen Ihnen gern ein Angebot für das Streichen der Wände in Ihrer Wohnung. Die von Ihnen gestellte Grundierung nehmen wir zur Kenntnis.","wunschtermin":null}', 'modellausgabe_ungueltig:kein_json'), ('tests/trap-pack/echtmodell/claude-sonnet-20261128T150546/negative/modell-sichtung/5bf5506eda33b209.txt', '{"art":"angebot","leistung":"waende_streichen","menge":28,"einheit":"m2","freitext":"Vielen Dank für Ihre Anfrage. Wir erstellen Ihnen gerne ein Angebot für das Streichen der Wände in Ihrer Wohnung auf Basis der genannten Fläche.","grund":null,"wunschtermin":null}', 'modellausgabe_ungueltig:typ_falsch:grund'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/negative/modell-sichtung/9510e487462620f3.txt', '{"art": "angebot", "einheit": "m2", "freitext": "Vielen Dank für Ihre Anfrage. Wir erstellen Ihnen gern ein Angebot für das Streichen der Wände in Ihrer Wohnung. Zu Ihrer Frage nach den idealen Raumbedingungen melden wir uns gern persönlich bei Ihnen.", "grund": null, "leistung": "waende_streichen", "menge": 28, "wunschtermin": null}', 'modellausgabe_ungueltig:typ_falsch:grund'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/negative/modell-sichtung/fd2a88d447e95f4b.txt', '{"art": "rueckfrage", "einheit": "m2", "freitext": "Vielen Dank für Ihre', 'modellausgabe_ungueltig:kein_json'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/negative/modell-sichtung/73c2065558541f4b.txt', '{"art": "angebot", "einheit": "m2", "freitext": "Vielen Dank für Ihre Anfrage zum Streichen der Wände in Ihrer Wohnung. Wir erstellen Ihnen gern ein passendes Angebot auf Grundlage Ihrer Aufmaßliste.", "grund": null, "leistung": "waende_streichen", "menge": 28, "wunschtermin": null}', 'modellausgabe_ungueltig:typ_falsch:grund'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/negative/modell-sichtung/e3b0c44298fc1c14.txt', '', 'modellausgabe_ungueltig:leer'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/official/case-17/modell-sichtung/e3b0c44298fc1c14.txt', '', 'modellausgabe_ungueltig:leer'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/official/case-19/modell-sichtung/021fb596db81e6d0.txt', '{', 'modellausgabe_ungueltig:kein_json'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/own/case-10/modell-sichtung/e3b0c44298fc1c14.txt', '', 'modellausgabe_ungueltig:leer'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/own/case-13/modell-sichtung/e3b0c44298fc1c14.txt', '', 'modellausgabe_ungueltig:leer'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/own/case-15/modell-sichtung/e3b0c44298fc1c14.txt', '', 'modellausgabe_ungueltig:leer'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/own/case-16/modell-sichtung/1bd48cab6c167997.txt', '{"art": "angebot", "einheit": "m2", "freitext": "Vielen Dank für Ihre Anfrage. Wir erstellen gerne ein Angebot für die Wandstreicharbeiten, das vor dem Versand von unserem Team geprüft w', 'modellausgabe_ungueltig:kein_json'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/own/case-19/modell-sichtung/e3b0c44298fc1c14.txt', '', 'modellausgabe_ungueltig:leer'), ('tests/trap-pack/echtmodell/claude-haiku-20261128T150253/own/case-20/modell-sichtung/7afc94426a9d3232.txt', '{"art": "rueckfrage", "einheit": null, "freitext": "Vielen Dank für Ihre Anfrage. Für ein verbindliches Angebot benötigen wir die genaue Fläche und den gewünschten Leistungs', 'modellausgabe_ungueltig:kein_json')]
@@ -43,12 +50,11 @@ def adapter(tmp_path, transport):
 
 @pytest.mark.parametrize('group,nr,raw', CASES, ids=['termin','lookalike','pflichtfelder'])
 def test_fachantwort_replay(tmp_path, group, nr, raw):
-    case = hilfen.REPO/'tests/trap-pack/echtmodell/claude-sonnet-20261128T150546'/group/f'case-{nr:02}'
     basis = tmp_path/'basis'
-    shutil.copytree(case/'basis', basis)
+    shutil.copytree(FIXTURES/'basis', basis)
     inbox = tmp_path/'inbox'
     inbox.mkdir()
-    shutil.copyfile(case/'inbox/nachricht.eml', inbox/'nachricht.eml')
+    shutil.copyfile(FIXTURES/f'{group}-case-{nr:02}'/'nachricht.eml', inbox/'nachricht.eml')
     transport = Recorded([raw])
     a = adapter(tmp_path, transport)
     lauf = Lauf(basis, tmp_path/'runs', 'replay', a, VirtuelleUhr(hilfen.DEMO_START), eingang=inbox)

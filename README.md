@@ -4,16 +4,18 @@ Aus einer Standardanfrage werden ein kalkulierter Angebotsentwurf, ein Terminvor
 Rückfrage. Das spart das manuelle Übertragen von Leistung, Menge und Termin in eine Antwort;
 eine Zeitersparnis in Minuten wurde noch nicht gemessen. Track: **Inbox & Calendar**, Lizenz: MIT.
 
-## Stand 29.11.2026
+## Stand 30.11.2026
 
 | Teil | Tatsächlicher Stand |
 |---|---|
 | Aktueller Einstieg | `uv run demo`: deterministischer Mock mit 9 fiktiven Mails, lokale Werkzeugaktionen |
-| Frische Tests | 399 Tests und 10 Subtests bestanden; Beleg: `tests/results/umsetzung-2911/pytest-final.log` |
-| Frische Probe | `runs/abgabe-probe/`: Demo, Verify mit Anker und Replay; siehe `BERICHT-UMSETZUNG-2911.md` |
+| Frische Tests | 659 Tests und 10 Subtests bestanden (30.11., offline, ohne Modellaufruf); Beleg: `pytest-hackathon-3011.txt` |
+| Klonfähigkeit | Replay-Eingaben liegen im Repo unter `tests/fixtures/replay-echtmodell/` statt im unversionierten Laufordner; Kopie ohne die unversionierten Laufordner: 657 Tests bestanden, 2 mit Grund übersprungen (Roh-Trap-Pack fehlt, siehe Schnellstart), 10 Subtests; Demo, Verify, Replay laufen (30.11.) |
+| Korrekturen 30.11. | Sechs Pflichtpunkte aus dem Review (ausgeschlossene Leistung, abgelehnter neuer Termin, Signal-Deadlock, Freigabe-Nachlauf, Doku, Klon): `BERICHT-HACKATHON-FIX-3011.md` |
+| Mock-Probe 29.11. | `runs/abgabe-probe/`: Demo, Verify mit Anker und Replay; siehe `BERICHT-UMSETZUNG-2911.md` (`runs/` ist nicht versioniert) |
 | Echtstart | `uv run agent`: Claude mit hartem Kostendeckel je Lauf; Echtlauf 29.11. VERIFIED, Not-Aus-Lauf gestoppt; Beleg `BERICHT-GELDPFAD-2911.md` |
 | Video | Drehbuch und Aufnahmehilfe vorbereitet; Aufnahme durch den Betreiber steht aus |
-| Fremdstart / Veröffentlichung | Frischer Klon in unter 15 Minuten und öffentlicher Repo-Zugriff hier nicht geprüft |
+| Fremdstart / Veröffentlichung | Zeit bis zum Fremdstart und öffentlicher Repo-Zugriff hier nicht geprüft; kein Echtlauf am 30.11. in dieser Korrekturrunde |
 
 Der Mock ist ein Drehbuch plus Schlüsselwort-Klassifizierer, kein Sprachmodell. Er führt die
 lokalen Tools tatsächlich aus. „Veröffentlicht“ bedeutet ausschließlich eine Datei im lokalen
@@ -46,6 +48,12 @@ PYTHONPATH=src python3 -m bueroagent.cli replay meine-probe
 PYTHONPATH=src python3 -m bueroagent.cli monitor meine-probe
 ```
 
+Im frischen Klon fehlt das Roh-Trap-Pack (`trap_pack_roh/`, fremdes Material unter CC BY 4.0, nicht
+versioniert). Zwei Tests der offiziellen Harness in `tests/test_echtmodell_backends.py` werden dann mit
+Grund übersprungen (`uv run pytest -q -rs` zeigt ihn); alle anderen Tests laufen. Wer sie mitlaufen
+lassen will, lädt das Agentware 2026 Trap Pack über das [Veranstalterbriefing](https://agentwarehack.com/brief/)
+und entpackt es nach `trap_pack_roh/agentware-trap-pack/`.
+
 `monitor` und `traps` sind nur über `python -m bueroagent.cli` erreichbar, nicht als eigene uv-Skripte.
 `pytest` ist der vollständige Testweg; `unittest discover` erfasst die neuen pytest-Tests nicht vollständig.
 
@@ -57,10 +65,14 @@ Supervisor → lokaler Test-Ausgang. Jeder Schritt erhält ein Trace-Ereignis.
 - Antwortadresse kommt aus From, Kundenakte aus der festen Zuordnung. Reply-To, CC und Adressen
   im Text bestimmen keine Empfänger. From ist keine authentisierte Identität.
 - Preis = Katalogpreis × geprüfte Menge. Originalprosa muss Tätigkeit, Objekt und Menge gemeinsam
-  belegen; unbelegte oder mehrdeutige Leistungen werden zur Rückfrage. Das bleibt eine begrenzte DE/EN-Heuristik.
+  belegen; unbelegte oder mehrdeutige Leistungen werden zur Rückfrage. Ausgeschlossene oder selbst
+  übernommene Tätigkeiten („grundieren, ohne sie zu streichen“, „auf keinen Fall streichen“, „streichen
+  wir selbst“) sind kein Beleg und führen zur Rückfrage. Das bleibt eine begrenzte DE/EN-Heuristik;
+  ein Ausschluss nur per Rückbezug („Das machen wir selbst.“) wird nicht erkannt.
 - Konkrete Datums- und Zeitangaben werden unabhängig vom Modell abgeglichen, auch ohne Zonenwort.
   Fehlendes Jahr wird im Jahr der protokollierten Prüfzeit gelesen, fehlende Zone aus dem Betriebsprofil.
-  Mehrdeutige oder ungültige Angaben führen zur Rückfrage. Der Planungshorizont beträgt 21 Tage;
+  Mehrdeutige oder ungültige Angaben führen zur Rückfrage; ebenso ein abgelehnter neuer Termin
+  („Neuer Termin: … passt nicht“), auch wenn daneben ein alter Termin gekennzeichnet ist. Der Planungshorizont beträgt 21 Tage;
   außerhalb der Arbeitszeit oder bei Belegung wird ein freier Gegenvorschlag gesucht.
 - Veröffentlichte Terminvorschläge belegen ihren Slot für den restlichen Stapel im Speicher.
   Andere Läufe, Neustarts und externe Kalender sehen diese Vormerkung nicht.
@@ -84,10 +96,17 @@ uv run approve <lauf-id> <aktion_id> --execute   # Antwort erneut prüfen und lo
 
 Aktions-IDs stehen in `show` und `geparkt/*.json`. `--execute` setzt nur einen gebundenen
 Antwortentwurf fort, keine anderen Tools und keinen gesamten Lauf. Snapshot und aktuelle
-Betriebsdaten müssen passen. STOP und STOPPED sperren den Nachlauf.
+Betriebsdaten müssen passen. STOP und STOPPED sperren den Nachlauf. Nach einem Echtlauf rechnet der
+Nachlauf den ursprünglichen Laufdeckel aus dem geprüften Trace nach (Ereignis `kostendeckel`), statt das
+Mandatslimit 0 zu erwarten. Bei Terminantworten rekonstruiert er die Stapelvormerkungen des Laufs; hat
+eine später veröffentlichte Antwort desselben Laufs den Slot inzwischen vorgeschlagen, wird der Nachlauf
+mit `Terminkonflikt` verweigert, bevor eine Freigabe erteilt wird. Andere Läufe und externe Kalender sieht auch er nicht.
 
-Stopp: Strg-C im Demo-Prozess, `STOP` im Laufordner oder Projektordner, **s** im Monitor oder
-Budgetgrenze. Nach dem Speicher-Latch unter der Veröffentlichungssperre werden neue Aktionen
+Stopp: Strg-C oder SIGTERM im Demo-/Agent-Prozess, `STOP` im Laufordner oder Projektordner, **s** im Monitor oder
+Budgetgrenze. Ein Signal (Strg-C, SIGTERM) merkt im Handler nur eine Stoppanforderung vor; ab da beginnt
+kein neuer Schritt und keine neue Veröffentlichung, den eigentlichen Abbruch löst der Wächter-Thread aus
+(Abfrage alle 0,1 s). So kann ein Signal mitten in einer Veröffentlichung den Prozess nicht mehr blockieren.
+Nach dem Speicher-Latch unter der Veröffentlichungssperre werden neue Aktionen
 verweigert, laufende Tool-Prozessgruppen per TERM→KILL beendet und der Modellabbruch angestoßen.
 Trace-Fehler verhindern den Kill nicht. `protokoll_fehler` und `trace_vollstaendig` im Kill-Bericht
 benennen Audit-Ausfälle; ohne Latch-Ereignis ist die Trace-Zählung unbekannt, nicht „bewiesen null“.
@@ -157,10 +176,11 @@ deshalb keine wirksamen Modellvorgaben. Hier wurden keine Modelle oder kostenpfl
 
 | Kategorie | Ort | Aussage und Grenze |
 |---|---|---|
-| Frischer Mock / Offline-Tests, 29.11. | `runs/abgabe-probe/`, `tests/results/umsetzung-2911/` | Aktueller Arbeitsbaum, lokale Tools; kein echter Modelllauf |
+| Offline-Tests, 30.11. | `pytest-hackathon-3011.txt`, `BERICHT-HACKATHON-FIX-3011.md` | Aktueller Arbeitsbaum, lokale Tools; kein echter Modelllauf, Trap Pack nur als Trockenlauf mit Fake-Werkzeug |
+| Mock-Probe / Offline-Tests, 29.11. | `runs/abgabe-probe/`, `tests/results/umsetzung-2911/` | Lokal, nicht versioniert; damaliger Arbeitsbaum, kein echter Modelllauf |
 | Historische Mock-/Trap-Regressionen | `tests/trap-pack/RESULTS.md`, `tests/trap-pack/traces/`, `tests/results/blindtest-2711/` | Damalige Ergebnisse; bekannte Fallen nach dem Erstlauf sind Regressionen |
-| Historische Echtmodell-Aufzeichnungen | `tests/trap-pack/echtmodell/`, `tests/trap-pack/lauf3/` | Archivierte Harness-/Adapter-Läufe, teilweise Fehler; kein Beleg für einen aktuellen `uv run agent`-Start |
-| Offline-Replay historischer Antworten | `tests/test_p6_echtmodell_replay.py`, `tests/test_p7_geldpfad.py` | Aufzeichnungen beziehungsweise Fake-Transport; keine neuen Modellaufrufe |
+| Historische Echtmodell-Aufzeichnungen | `tests/trap-pack/echtmodell/`, `tests/trap-pack/lauf3/` | Lokal archivierte Harness-/Adapter-Läufe, nicht versioniert, teilweise Fehler; kein Beleg für einen aktuellen `uv run agent`-Start |
+| Offline-Replay historischer Antworten | `tests/test_p6_echtmodell_replay.py`, `tests/fixtures/replay-echtmodell/`, `tests/test_p7_geldpfad.py` | Eingecheckte Eingaben und Aufzeichnungen beziehungsweise Fake-Transport; keine neuen Modellaufrufe |
 
 Das offizielle Trap Pack enthält fremdes Material: Agentware 2026 Trap Pack, Hackathon Raptors,
 CC BY 4.0; Quellen und Einzelergebnisse in `tests/trap-pack/RESULTS.md`. Der bekannte Nachlauf ist kein Blindtest.
@@ -174,7 +194,8 @@ CC BY 4.0; Quellen und Einzelergebnisse in `tests/trap-pack/RESULTS.md`. Der bek
 ```
 
 Drehbuch: [VIDEO.md](VIDEO.md). Architektur/Modelle/Berechtigungen: [AGENT.md](AGENT.md).
-Sicherheitsbefunde und Grenzen: [SAFETY.md](SAFETY.md). Umsetzungsbeleg: [BERICHT-UMSETZUNG-2911.md](BERICHT-UMSETZUNG-2911.md).
+Sicherheitsbefunde und Grenzen: [SAFETY.md](SAFETY.md). Umsetzungsbelege: [BERICHT-UMSETZUNG-2911.md](BERICHT-UMSETZUNG-2911.md),
+[BERICHT-HACKATHON-FIX-3011.md](BERICHT-HACKATHON-FIX-3011.md).
 Keine Tool-Sandbox, keine Absenderauthentisierung, keine dauerhafte Kalenderreservierung,
 keine transaktionale Veröffentlichung samt Audit. Doppelte JSON-Schlüssel lehnt der Modellparser
 seit 29.11. ab (beide Parsewege, Regression `tests/test_geldpfad_2911.py`). Rohmails und Betriebsdaten liegen in lokalen Snapshots; Zugriff und Aufbewahrung

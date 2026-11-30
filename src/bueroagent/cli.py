@@ -47,6 +47,29 @@ def _lauf_ausgeben(lauf: Lauf) -> None:
               f"veroeffentlichungen_nach_latch={b['veroeffentlichungen_nach_latch']} STOPPED={b['stopped']}")
 
 
+_SIGNAL_GRUND = {signal.SIGINT: "signal_int", signal.SIGTERM: "signal_term"}
+
+
+def _signale_binden(lauf: Lauf, signale=(signal.SIGINT, signal.SIGTERM)) -> dict:
+    """Not-Aus per Signal. Der Handler setzt NUR eine Stoppanforderung (eine Zuweisung).
+
+    Er läuft im Hauptthread und kann ihn innerhalb der Veröffentlichungssperre unterbrechen; ein
+    synchroner Kill würde dort auf die eigene Sperre warten (Deadlock). Den Abbruch führt der
+    Stop-Dateiwächter des Laufs in seinem Thread aus. Rückgabe: die vorherigen Handler.
+    """
+    alt = {}
+    for s in signale:
+        alt[s] = signal.signal(s, lambda *_, grund=_SIGNAL_GRUND[s]: lauf.kill.anfordern(grund))
+    return alt
+
+
+def _signale_loesen(alt: dict, lauf: Lauf) -> None:
+    for s, handler in alt.items():
+        signal.signal(s, handler)
+    # Anforderung nach Ende des Wächters: außerhalb des Handlers nachholen (STOPPED bleibt liegen).
+    lauf.kill.angeforderten_stopp_ausloesen()
+
+
 def demo(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="demo", description="Mock-Durchlauf ohne Schlüssel und ohne Modell-Netz")
     ap.add_argument("--basis")
@@ -63,12 +86,12 @@ def demo(argv: list[str] | None = None) -> int:
                 MockAdapter(basis / "data" / "mock_drehbuch.json"), uhr,
                 eingang=Path(a.eingang) if a.eingang else None, tool_verzoegerung_s=a.tool_verzoegerung)
     lauf.starten()
-    alt = signal.signal(signal.SIGINT, lambda *_: lauf.kill.ausloesen("signal_int"))
+    alt = _signale_binden(lauf)  # Strg-C und SIGTERM, wie beim Echtstart
     try:
         lauf.stop_datei_ueberwachen()
         lauf.ausfuehren()
     finally:
-        signal.signal(signal.SIGINT, alt)
+        _signale_loesen(alt, lauf)
     print(f"Lauf {lauf_id} (Uhr virtuell ab {DEMO_START}), Mandat {lauf.mandat.kurz}:")
     _lauf_ausgeben(lauf)
     return 0
@@ -143,14 +166,12 @@ def agent(argv: list[str] | None = None) -> int:
           f"(CLI {deckel}, Mandat {lauf.mandat.kostenlimit_cent_je_lauf}); Format-Retries {adapter.format_retries} "
           f"(Mandat max_retries_je_aktion); Not-Aus: Datei STOP in {basis} oder {lauf_dir}, oder Strg+C.",
           flush=True)
-    alt_int = signal.signal(signal.SIGINT, lambda *_: lauf.kill.ausloesen("signal_int"))
-    alt_term = signal.signal(signal.SIGTERM, lambda *_: lauf.kill.ausloesen("signal_term"))
+    alt = _signale_binden(lauf)
     try:
         lauf.stop_datei_ueberwachen()
         lauf.ausfuehren()
     finally:
-        signal.signal(signal.SIGINT, alt_int)
-        signal.signal(signal.SIGTERM, alt_term)
+        _signale_loesen(alt, lauf)
     print(f"Lauf {lauf_id} (Uhr {uhr.modus}), Mandat {lauf.mandat.kurz}:")
     _lauf_ausgeben(lauf)
     try:
@@ -244,12 +265,16 @@ def approve(argv: list[str] | None = None) -> int:
             tr = trace_mod.Trace(lauf_dir / "trace.jsonl", ev[0]["trace_id"], ev[0]["modus"], uhr,
                                  fortsetzen=True)
             try:
+                if a.execute:
+                    # Erst alle Nachlauf-Vorbedingungen prüfen (Plan, Deckel, Terminkonflikt), dann freigeben:
+                    # ein verweigerter Nachlauf hinterlässt keine erteilte, offene Freigabe.
+                    from .nachlauf import ausfuehren
+                    ausfuehren(lauf_dir, _basis(a.basis), ev, entscheidung, tr, uhr, nur_pruefen=True)
                 f = mandat_mod.Freigaben(lauf_dir / "freigaben", tr).erteilen(
                     h, m, uhr.jetzt(), aktion_id=a.aktion_id, tool=entscheidung["tool"])
                 if f.verbraucht or f.reservierung or f.ablauf < uhr.jetzt():
                     raise ValueError("Freigabe bereits verbraucht, reserviert oder abgelaufen")
                 if a.execute:
-                    from .nachlauf import ausfuehren
                     ausfuehren(lauf_dir, _basis(a.basis), ev, entscheidung, tr, uhr)
             finally:
                 tr.schliessen()

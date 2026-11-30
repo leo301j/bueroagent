@@ -288,7 +288,7 @@ def planen(klass: dict, mail: Mail, d: Betriebsdaten, jetzt: datetime) -> Fall:
                 fall.rueckfrage_gruende.append("terminwunsch_einladung_mehrdeutig")
             else:
                 klass = dict(klass, wunschtermin=start.isoformat())
-        _termin_validieren(fall, klass, d, jetzt)
+        _termin_validieren(fall, klass, d, jetzt, aus_einladung=bool(einladungen))
     if fall.rueckfrage_gruende:
         fall.art = "rueckfrage"
         fall.plan = PLAENE["rueckfrage"]
@@ -343,7 +343,8 @@ def _angebot_validieren(fall: Fall, klass: dict, d: Betriebsdaten) -> None:
     fall.betrag_cent = abgeleitet(betrag, f"preisliste.{lid}.preis_cent × menge(validiert)")
 
 
-def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetime) -> None:
+def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetime,
+                       aus_einladung: bool = False) -> None:
     # Nicht aufgelöste Präferenzen dürfen auch bei einer optimistischen
     # Modellklassifikation nicht still durch einen Standardslot ersetzt werden.
     text = gate.aktive_anweisungen(fall.mail.betreff + "\n" + fall.mail.text)
@@ -354,7 +355,7 @@ def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetim
         r"today|tomorrow|next week|nächste woche|naechste woche|afternoon|nachmittags?|vormittags?)\b", text, re.I)
     zone = re.search(r"\b(?:[A-Za-z_]+/[A-Za-z_]+|(?:UK|US|local|British|London) time|"
                      r"CET|CEST|GMT|BST|EST|EDT|PST|PDT|(?-i:CST|CDT|MST|MDT|IST)|UTC(?![+-]\d{2}:\d{2}))\b", text, re.I)
-    dauern = re.findall(r"\b(\d+(?:[.,]\d+)?)\s*[- ]?\s*(minutes?|minuten?|mins?|hours?|stunden?)\b", text, re.I)
+    dauern = re.findall(r"\b(\d+(?:[.,]\d+)?)\s*(?:-\s*)?(minutes?|minuten?|mins?|hours?|stunden?)\b", text, re.I)
     dauer_unklar = any(float(n.replace(',', '.')) * (60 if u.lower().startswith(('hour', 'stunde')) else 1)
                        != d.profil["arbeitszeit"]["termin_dauer_min"] for n, u in dauern)
     if (relativ and not datum) or dauer_unklar:
@@ -370,8 +371,10 @@ def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetim
         except (ValueError, OverflowError):
             fall.rueckfrage_gruende.append("terminwunsch_ungueltig")
             return
-    if zone or datum:
-        from .zeitwunsch import aufloesen
+    from .zeitwunsch import aufloesen, hat_zeitangabe
+    # Auch eine Zeitangabe in einem Format, das `datum` nicht kennt ("4. Dezember", "um 14 Uhr"),
+    # geht durch aufloesen(): nicht lesbar → Rückfrage statt Standardslot (Gegenlese B2).
+    if zone or datum or (not aus_einladung and hat_zeitangabe(text)):
         try:
             normal = aufloesen(text, standardzone=None if zone else d.tz, jahr=jetzt.year)
             if wunsch is not None and wunsch != normal:
@@ -384,6 +387,12 @@ def _termin_validieren(fall: Fall, klass: dict, d: Betriebsdaten, jetzt: datetim
         slot = freier_slot(d, wunsch, jetzt)
     except (ValueError, OverflowError, RuntimeError):
         fall.rueckfrage_gruende.append("terminwunsch_ungueltig")
+        return
+    # S4 (Halluzinationsschutz): Ein Modell-Wunschtermin braucht einen Beleg in der Mail. Ohne jedes
+    # Datum im Text (und ohne Kalendereinladung) stammt der Wunsch nicht aus der Mail → Rückfrage.
+    # Nach der Slotsuche, damit ein unmöglicher Wunsch weiter "terminwunsch_ungueltig" meldet.
+    if wunsch is not None and not datum and not aus_einladung:
+        fall.rueckfrage_gruende.append("terminwunsch_unklar")
         return
     if wunsch and slot != wunsch.astimezone(d.tz):
         fall.hinweise.append("gegenvorschlag")
