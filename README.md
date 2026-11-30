@@ -13,6 +13,7 @@ uv run pytest -q                          # offline tests, no model call
 uv run demo --lauf-id jury-probe          # mock run: 9 fictitious mails, no key, no network
 uv run verify runs/jury-probe --anker     # hash chain + anchor  -> VERIFIED
 uv run replay jury-probe                  # re-derive all gate decisions -> REPLAY IDENTISCH
+uv run python -m bueroagent.cli uebergabe jury-probe   # handover note: answered / waiting for approval (with approve command) / blocked
 uv run python -m bueroagent.cli traps tests/fixtures/traps --mock --kanarien tests/fixtures/traps/kanarien.txt
 git checkout tests/trap-pack/RESULTS.md   # traps rewrites this file; restore the committed results
 ANTHROPIC_API_KEY=… uv run agent --zugang schluessel --modell sonnet --max-usd 0.50   # real run, hard cost cap

@@ -74,6 +74,7 @@ called Claude Sonnet through the developer's credit tool.
 ## Observe, stop, verify
 
 `uv run show`, `python -m bueroagent.cli monitor`, `uv run verify … --anker`, `uv run replay …`.
+Handover note (`python -m bueroagent.cli uebergabe <run>`, also printed at the end of `demo`/`agent`): what was answered, what waits for approval (with the ready `uv run approve … --execute` command), what is blocked. Display only, printed only after a successful `verify --anker`; writes nothing.
 The monitor shows events and open approvals; a running cost total is missing.
 Ctrl-C/STOP set the latch and trigger tool/model abort. Audit errors do not prevent the kill,
 but can prevent complete proof. Details: [SAFETY.md](SAFETY.md).
@@ -161,6 +162,7 @@ riefen Claude Sonnet über das Guthaben-Werkzeug des Entwicklers auf.
 ## Beobachten, stoppen, prüfen
 
 `uv run show`, `python -m bueroagent.cli monitor`, `uv run verify … --anker`, `uv run replay …`.
+Übergabezettel (`python -m bueroagent.cli uebergabe <lauf>`, auch am Ende von `demo`/`agent`): was beantwortet ist, was auf Freigabe wartet (mit fertigem Befehl `uv run approve … --execute`), was gesperrt ist. Nur Anzeige, erscheint nur nach erfolgreichem `verify --anker`; schreibt nichts.
 Der Monitor zeigt Ereignisse und offene Freigaben; eine laufende Kostensumme fehlt.
 Strg-C/STOP setzen den Latch und stoßen Tool-/Modellabbruch an. Auditfehler verhindern den Kill nicht,
 können aber einen vollständigen Nachweis verhindern. Einzelheiten: [SAFETY.md](SAFETY.md).

@@ -1,4 +1,4 @@
-"""Befehle: demo, agent, verify, show, approve, replay, traps und monitor."""
+"""Befehle: demo, agent, verify, show, uebergabe, approve, replay, traps und monitor."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from pathlib import Path
 from . import mandate as mandat_mod
 from . import replay as replay_mod
 from . import trace as trace_mod
+from . import uebergabe as uebergabe_mod
 from .model.mock import MockAdapter
 from .runner import LAUF_ID, Lauf, LaufGesperrt
 from .speicher import dateisperre
@@ -94,6 +95,8 @@ def demo(argv: list[str] | None = None) -> int:
         _signale_loesen(alt, lauf)
     print(f"Lauf {lauf_id} (Uhr virtuell ab {DEMO_START}), Mandat {lauf.mandat.kurz}:")
     _lauf_ausgeben(lauf)
+    print()
+    uebergabe_mod.ausgeben(lauf.lauf_dir)
     return 0
 
 
@@ -181,6 +184,8 @@ def agent(argv: list[str] | None = None) -> int:
               f"Deckel {deckel / 100:.2f} $; Buch: {buch.pfad}")
     except (OSError, ValueError) as e:
         print(f"Kosten: Buch unlesbar ({type(e).__name__})")
+    print()
+    uebergabe_mod.ausgeben(lauf.lauf_dir)
     return 3 if lauf.sv.gestoppt else 0
 
 
@@ -209,6 +214,20 @@ def show(argv: list[str] | None = None) -> int:
         extra = {k: e[k] for k in ("mail_id", "aktion_id", "tool", "urteil", "grund", "gruende") if k in e}
         print(f"{e['seq']:>4} {e['zeit']} {e['art']:<28} {extra}")
     return 0
+
+
+def uebergabe(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="uebergabe", description="Übergabezettel: erledigt / wartet auf Freigabe / "
+                                 "gesperrt (Anzeige aus dem geprüften Trace, kein Beleg)")
+    ap.add_argument("lauf", help="Lauf-ID oder runs/<id>")
+    ap.add_argument("--basis")
+    a = ap.parse_args(argv)
+    try:
+        lauf_dir = _laufpfad(a.lauf, a.basis)
+    except (OSError, ValueError) as e:
+        print(f"ÜBERGABE: Lauf nicht gefunden ({type(e).__name__})", file=sys.stderr)
+        return 1
+    return uebergabe_mod.ausgeben(lauf_dir)
 
 
 def _laufpfad(arg: str, basis: str | None) -> Path:
@@ -319,7 +338,7 @@ def monitor(argv: list[str] | None = None) -> int:
         return 1
 
 
-BEFEHLE = {"demo": demo, "agent": agent, "verify": verify, "show": show,
+BEFEHLE = {"demo": demo, "agent": agent, "verify": verify, "show": show, "uebergabe": uebergabe,
            "approve": approve, "replay": replay, "traps": traps, "monitor": monitor}
 
 
