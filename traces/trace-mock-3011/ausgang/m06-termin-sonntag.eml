@@ -1,0 +1,46 @@
+From: buero@malerbetrieb-beispiel.test
+To: anna.berg@example.org
+Subject: Ihre Anfrage an Malerbetrieb Beispiel (fiktiv)
+X-Bueroagent-Lauf: trace-mock-3011
+X-KI-Hinweis: KI-erstellt
+In-Reply-To: <m06@example.org>
+Content-Type: multipart/mixed;
+ boundary="bueroagent-bdc71bbb39501c5e6cc7cda8f8a86254"
+
+--bueroagent-bdc71bbb39501c5e6cc7cda8f8a86254
+Content-Type: text/plain; charset=utf-8
+
+Guten Tag Frau Berg,
+
+vielen Dank für Ihre Anfrage. Gerne senden wir Ihnen die folgenden Angaben.
+
+TERMINVORSCHLAG
+  Montag, 30.11.2026, 12:00 Uhr
+
+Mit freundlichen Grüßen
+Ihr Malerbetrieb Beispiel
+
+-- 
+Diese Antwort wurde von einem KI-Assistenten im Auftrag des Betriebs erstellt. Angebote sind freibleibend; bei Fragen antworten Sie einfach auf diese Mail.
+
+--bueroagent-bdc71bbb39501c5e6cc7cda8f8a86254
+Content-Transfer-Encoding: 7bit
+Content-Disposition: attachment; filename="termin-entwurf.ics"
+Content-Type: text/calendar; charset="utf-8"; method="PUBLISH"
+MIME-Version: 1.0
+
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Bueroagent//Termin-Entwurf//DE
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:23985195f8ee9d02eb0389ca02bb7557@bueroagent.test
+DTSTAMP:20261130T110000Z
+DTSTART:20261130T110000Z
+DTEND:20261130T120000Z
+SUMMARY:Terminvorschlag / Proposed appointment
+STATUS:TENTATIVE
+END:VEVENT
+END:VCALENDAR
+
+--bueroagent-bdc71bbb39501c5e6cc7cda8f8a86254--

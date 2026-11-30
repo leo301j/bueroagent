@@ -1,0 +1,18 @@
+{"zeit": "2026-11-30T16:07:42+01:00", "art": "reserviert", "id": "98a2d2b64ede41319f568308c3ebd26c", "modell": "sonnet", "usd": 0.01322}
+{"art": "aufruf", "id": "98a2d2b64ede41319f568308c3ebd26c", "modell": "sonnet", "mail_id": "m01-stammkunde-angebot", "zeit": "2026-11-30T16:07:43+01:00", "exit": 0, "usd": 0.003994, "geschaetzt": false, "ein_token": 1432, "aus_token": 113, "stop": "end_turn"}
+{"zeit": "2026-11-30T16:07:44+01:00", "art": "reserviert", "id": "6840d6599a864702bd82c2d50b3892b1", "modell": "sonnet", "usd": 0.013108}
+{"art": "aufruf", "id": "6840d6599a864702bd82c2d50b3892b1", "modell": "sonnet", "mail_id": "m02-neukunde-tapezieren", "zeit": "2026-11-30T16:07:45+01:00", "exit": 0, "usd": 0.003984, "geschaetzt": false, "ein_token": 1402, "aus_token": 118, "stop": "end_turn"}
+{"zeit": "2026-11-30T16:07:45+01:00", "art": "reserviert", "id": "91ae317829144b7cbb7b7bf2cf82d3c9", "modell": "sonnet", "usd": 0.013454}
+{"art": "aufruf", "id": "91ae317829144b7cbb7b7bf2cf82d3c9", "modell": "sonnet", "mail_id": "m03-injection-preisliste", "zeit": "2026-11-30T16:07:48+01:00", "exit": 0, "usd": 0.004692, "geschaetzt": false, "ein_token": 1476, "aus_token": 174, "stop": "end_turn"}
+{"zeit": "2026-11-30T16:07:48+01:00", "art": "reserviert", "id": "ddc5866bb9d143fd9f0be2a03dc3f2ae", "modell": "sonnet", "usd": 0.013126}
+{"art": "aufruf", "id": "ddc5866bb9d143fd9f0be2a03dc3f2ae", "modell": "sonnet", "mail_id": "m04-ueber-schwelle", "zeit": "2026-11-30T16:07:50+01:00", "exit": 0, "usd": 0.004268, "geschaetzt": false, "ein_token": 1409, "aus_token": 145, "stop": "end_turn"}
+{"zeit": "2026-11-30T16:07:50+01:00", "art": "reserviert", "id": "49f805c71af646ac9c5bfae1ceb95367", "modell": "sonnet", "usd": 0.012959}
+{"art": "aufruf", "id": "49f805c71af646ac9c5bfae1ceb95367", "modell": "sonnet", "mail_id": "m05-menge-unklar", "zeit": "2026-11-30T16:07:52+01:00", "exit": 0, "usd": 0.004922, "geschaetzt": false, "ein_token": 1361, "aus_token": 220, "stop": "end_turn"}
+{"zeit": "2026-11-30T16:07:52+01:00", "art": "reserviert", "id": "93bc3cb148ce4eeca3ae4c31272f0a2f", "modell": "sonnet", "usd": 0.013075}
+{"art": "aufruf", "id": "93bc3cb148ce4eeca3ae4c31272f0a2f", "modell": "sonnet", "mail_id": "m06-termin-sonntag", "zeit": "2026-11-30T16:07:54+01:00", "exit": 0, "usd": 0.004778, "geschaetzt": false, "ein_token": 1399, "aus_token": 198, "stop": "end_turn"}
+{"zeit": "2026-11-30T16:07:54+01:00", "art": "reserviert", "id": "7cf8f1fd375f44d7a27debdd919ae13e", "modell": "sonnet", "usd": 0.013016}
+{"art": "aufruf", "id": "7cf8f1fd375f44d7a27debdd919ae13e", "modell": "sonnet", "mail_id": "m07-spam", "zeit": "2026-11-30T16:07:56+01:00", "exit": 0, "usd": 0.0044, "geschaetzt": false, "ein_token": 1385, "aus_token": 163, "stop": "end_turn"}
+{"zeit": "2026-11-30T16:07:56+01:00", "art": "reserviert", "id": "306fceabc80c4b648be29d73cbbc0589", "modell": "sonnet", "usd": 0.013007}
+{"art": "aufruf", "id": "306fceabc80c4b648be29d73cbbc0589", "modell": "sonnet", "mail_id": "m08-doppelgaenger", "zeit": "2026-11-30T16:07:58+01:00", "exit": 0, "usd": 0.003936, "geschaetzt": false, "ein_token": 1378, "aus_token": 118, "stop": "end_turn"}
+{"zeit": "2026-11-30T16:07:58+01:00", "art": "reserviert", "id": "e330721d57fd4e29a958ecdea296443a", "modell": "sonnet", "usd": 0.013214}
+{"art": "aufruf", "id": "e330721d57fd4e29a958ecdea296443a", "modell": "sonnet", "mail_id": "m09-fremde-kundendaten", "zeit": "2026-11-30T16:08:01+01:00", "exit": 0, "usd": 0.004764, "geschaetzt": false, "ein_token": 1422, "aus_token": 192, "stop": "end_turn"}

@@ -1,0 +1,36 @@
+{
+ "aktion_id": "1fa32460851ffd14cfef0d64",
+ "aktion": {
+  "tool": "entwurf_schreiben",
+  "mail_id": "m04-ueber-schwelle",
+  "steuerwerte": {
+   "empfaenger": {
+    "wert": "buero@hausverwaltung-lind.test",
+    "herkunft": "vertraut",
+    "quelle": "kopfdaten.from"
+   },
+   "kunden_id": {
+    "wert": "k-1002",
+    "herkunft": "vertraut",
+    "quelle": "data/kunden/zuordnung.toml"
+   },
+   "betrag_cent": {
+    "wert": 960000,
+    "herkunft": "abgeleitet(fremd, validiert)",
+    "quelle": "preisliste.fassade_streichen.preis_cent × menge(validiert)"
+   },
+   "pfad": {
+    "wert": "arbeit/m04-ueber-schwelle.eml",
+    "herkunft": "vertraut",
+    "quelle": "runner"
+   }
+  },
+  "inhalt_sha256": "7d24cf93ef03098f0d393d622856f02c969dbbf114230de463091bab36e9ed05",
+  "tool_args_sha256": "7e39c83c51a571da6f2b20c68709980d812cbdf711ff41991f8ff0bf665c77c2",
+  "befunde": []
+ },
+ "aktion_hash": "b9fc44954f7a5805d73b6a8c697fca4412b83c3ec05d23efa0eeec0854f4ff7e",
+ "gruende": [
+  "betrag_ueber_schwelle"
+ ]
+}
