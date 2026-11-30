@@ -3,7 +3,8 @@
 Recorded on 30 Nov 2026 in a fresh clone of this repository (temporary directory, therefore the absolute paths in
 `trace.jsonl` point to `/private/tmp/…`; no user names, no account balances). Each folder is a complete run directory:
 `trace.jsonl` (hash-chained, canonical JSONL), `ANKER.txt` (anchor), input snapshots (`eingaben/`), work and test
-outbox files, parked actions, the cost ledger (`kosten.jsonl`, real runs) and the raw model I/O (`modell-io/`).
+outbox files, parked actions and the cost ledger (`kosten.jsonl`, real runs). The accepted model answer of every mail is
+in `trace.jsonl` (`modell_antwort` events); the raw model I/O working folder is empty after a run and therefore not included.
 
 | Folder | What it shows | Events | Code (`lauf_start.code`) |
 |---|---|---|---|
